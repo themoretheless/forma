@@ -305,6 +305,8 @@ export function setStyleProperty(
 }
 
 const URL_ATTRIBUTES = new Set(['href', 'src', 'xlink:href', 'action', 'formaction']);
+// Markup the browser runs as a whole document; no value of it is safe to take from props.
+const DOCUMENT_ATTRIBUTES = new Set(['srcdoc']);
 
 const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
 const BOOLEAN_TOKEN_ATTRIBUTES = new Set(['contenteditable', 'draggable', 'spellcheck']);
@@ -403,7 +405,22 @@ export function applyStaticAttribute(
   } else {
     const str = String(val);
     assertCurrent();
-    if ((URL_ATTRIBUTES.has(lowerAttr) || lowerAttr === 'xlink:href') && isUnsafeUrl(str)) return;
+    if (
+      DOCUMENT_ATTRIBUTES.has(lowerAttr) ||
+      ((URL_ATTRIBUTES.has(lowerAttr) || lowerAttr === 'xlink:href') && isUnsafeUrl(str))
+    ) {
+      // Refused: drop what an earlier safe value left, so the element does not keep pointing
+      // at the old target.
+      const namespaced = attrName === 'xlink:href' && typeof el.removeAttributeNS === 'function';
+      if (namespaced ? el.hasAttributeNS(XLINK_NAMESPACE, 'href') : el.hasAttribute(attrName)) {
+        assertCurrent();
+        if (namespaced) el.removeAttributeNS(XLINK_NAMESPACE, 'href');
+        else el.removeAttribute(attrName);
+        domMutationState.count++;
+        assertCurrent();
+      }
+      return;
+    }
     if (attrName === 'xlink:href' && typeof el.setAttributeNS === 'function') {
       if (el.getAttributeNS(XLINK_NAMESPACE, 'href') !== str) {
         assertCurrent();
