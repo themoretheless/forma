@@ -525,3 +525,17 @@ test('single-pass SVG codegen preserves currentColor and literal #010203 without
   assert.match(result.rust, /r#"currentColor"#\.into\(\)/);
   assert.match(result.rust, /r#"#010203"#\.into\(\)/);
 });
+
+test('names from the project never reach the generated Rust unchecked', () => {
+  // A newline in the file name would end the `// @forma-source` comment line.
+  const name = 'ui/a\nfn x(){}.ui';
+  assert.throws(() => generateForm({ ...files, [name]: files[entry] }, name), /перевод строки/);
+  // A field is written as `vm.<field>`: Rust keywords are refused like any non-identifier.
+  for (const field of ['self', 'type', 'fn', 'r#match']) {
+    assert.throws(
+      () => generate(files[entry].replace('value <-> state.name', `value <-> state.${field}`)),
+      /Rust-имя|Строка 14:/,
+      field,
+    );
+  }
+});
