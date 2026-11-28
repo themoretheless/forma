@@ -3,6 +3,7 @@ import { DEFAULT_BACKEND, DEFAULT_PLATFORM, isBackend, isPlatform } from '../../
 import { designReferences, setDesignData } from '../compiler/design-data.js';
 import { mountDevBridge } from '../shell/dev-bridge.js';
 import { createIdeCommands } from './mcp-commands.js';
+import { createProjectTrust } from './project-trust.js';
 
 /** Connects the Studio IDE MCP command facade and dev-server HMR bridge. */
 export function attachStudioBridges({
@@ -16,9 +17,11 @@ export function attachStudioBridges({
   documentObj = document,
 }) {
   const { workspace, output, editor, tree, inspector, canvas, preview } = services;
+  const trust = createProjectTrust(message => globalThis.confirm?.(message) ?? false);
   const ideCommand = createIdeCommands({
     $,
     hot,
+    trust,
     compileComponents: preview.compileComponents,
     get files() {
       return appState.files;
@@ -131,6 +134,7 @@ export function attachStudioBridges({
   const devBridge = hot
     ? mountDevBridge(hot, {
         anchor: $('run'),
+        trust,
         log: output.log,
         setDesignData,
         designReferences,

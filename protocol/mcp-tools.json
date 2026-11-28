@@ -2,7 +2,7 @@
   {
     "name": "app_run",
     "domain": "runtime",
-    "description": "Launch current UI: typed forms open a native window with the live Rust ViewModel; Runtime projects use vector or legacy WebView preview",
+    "description": "Launch current UI: typed forms open a native window with the live Rust ViewModel (builds project Rust: refused until a person trusts the project in Studio); Runtime projects use vector or legacy WebView preview",
     "schema": {
       "backend": { "type": "enum", "values": ["egui", "svet", "ask"], "optional": true },
       "platform": { "type": "enum", "values": ["desktop", "ios", "android"], "optional": true }
@@ -19,7 +19,7 @@
   {
     "name": "rust_run",
     "domain": "runtime",
-    "description": "Compile and execute current virtual Cargo project locally, offline. Runs user Rust code; inspect events_read for completion.",
+    "description": "Compile and execute current virtual Cargo project locally, offline. Runs user Rust code, so it is refused until a person trusts the project in Studio; inspect events_read for completion.",
     "schema": {},
     "readOnly": false
   },

@@ -73,7 +73,7 @@ test('typed app_run starts the Rust ViewModel without designer preview state', (
   const runtimeBridge = squash(read('src/app/mcp-commands-runtime.js'));
   assert.match(
     runtimeBridge,
-    /if\(parse\(files\[entry\]\)\.defaults\.contextType\)\{hot\.send\('forma:form-run',\{files\}\)/,
+    /if\(parse\(files\[entry\]\)\.defaults\.contextType\)\{.*?hot\.send\('forma:form-run',\{files,sessionTrust:true\}\)/,
   );
   assert.doesNotMatch(runtimeBridge, /hot\.send\('forma:form-run',\{files,state\}\)/);
 });

@@ -7,8 +7,12 @@
 // studio: {anchor, log, showEvents, compiled, files, designReferences, setDesignData, compile,
 //          setError, persist, ideCommand, showNativeInspection}
 // env:    browser services, injectable so the request lifecycle is testable without a browser.
+import { createProjectTrust } from '../app/project-trust.js';
+
 export function mountDevBridge(hot, studio, env = globalThis) {
   const { document, confirm, crypto, setTimeout, clearTimeout } = env;
+  // Shared with the MCP commands when the Studio passes it; a bridge on its own keeps one.
+  const trust = studio.trust ?? createProjectTrust(message => confirm(message));
   const button = (text, title) => {
     const b = document.createElement('button');
     b.textContent = text;
@@ -19,7 +23,6 @@ export function mountDevBridge(hot, studio, env = globalThis) {
   // Design data: one request at a time; a timeout, a lost socket or a reload all release the button,
   // and a late reply for an older request is ignored.
   let designRequest, designTimer;
-  let sessionTrusted = false;
   const refreshDesign = button(
     '↻ Данные дизайна',
     'Выполнить локальный src/design.rs (с проверкой ограничений и песочницей ОС) для получения дизайн-данных',
@@ -45,15 +48,7 @@ export function mountDevBridge(hot, studio, env = globalThis) {
       studio.log('Нет ссылок design в дизайне');
       return;
     }
-    if (!sessionTrusted) {
-      if (
-        !confirm(
-          'Доверять этому проекту в текущей сессии и выполнять src/design.rs в песочнице ОС для получения дизайн-данных?',
-        )
-      )
-        return;
-      sessionTrusted = true;
-    }
+    if (!trust.request()) return;
     designRequest = { id: crypto.randomUUID(), source: JSON.stringify(studio.files) };
     refreshDesign.disabled = true;
     designTimer = setTimeout(() => {
@@ -96,20 +91,28 @@ export function mountDevBridge(hot, studio, env = globalThis) {
   runApp.id = 'app-run';
   runApp.className = 'accent';
   const onRunApp = () => {
+    // A typed form runs the project's own Rust; the plain preview window does not, but asking
+    // here keeps one rule for the button.
+    if (!trust.request()) return;
     studio.showEvents();
-    studio.ideCommand('app_run');
+    try {
+      studio.ideCommand('app_run');
+    } catch (e) {
+      studio.log(e.message);
+    }
   };
   runApp.onclick = onRunApp;
   const runRust = button('Cargo · диагностика', 'Собрать и запустить Cargo-проект без native-окна');
   const stopRust = button('■', 'Остановить Cargo-диагностику');
   stopRust.disabled = true;
   const onRunRust = () => {
+    if (!trust.request()) return;
     studio.persist();
     studio.showEvents();
     studio.log('Запуск Cargo-диагностики (offline)…');
     runRust.disabled = true;
     stopRust.disabled = false;
-    hot.send('forma:rust-run', { files: studio.files });
+    hot.send('forma:rust-run', { files: studio.files, sessionTrust: true });
   };
   runRust.onclick = onRunRust;
   const onStopRust = () => hot.send('forma:rust-stop', {});
@@ -182,7 +185,7 @@ export function mountDevBridge(hot, studio, env = globalThis) {
   hello();
   hot.dispose(() => {
     finishDesignRequest();
-    sessionTrusted = false;
+    trust.revoke();
     for (const unregister of registered) unregister?.();
     for (const [event, listener] of subscriptions) hot.off(event, listener);
     buffer = '';
@@ -190,7 +193,7 @@ export function mountDevBridge(hot, studio, env = globalThis) {
 
   return {
     revokeTrust() {
-      sessionTrusted = false;
+      trust.revoke();
     },
   };
 }

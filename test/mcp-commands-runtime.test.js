@@ -40,6 +40,7 @@ function studioWith(overrides = {}) {
       designState: options.designState,
     }),
     vectorPreview: { measureText: () => [1, 1], activate: () => calls.push(['activate']) },
+    trust: { granted: () => true },
     ...overrides,
   };
   const nodes = {
@@ -75,7 +76,9 @@ test('app_run asks the dev server for the run that matches the project and rende
     backend: 'metal',
     platform: 'ios',
   });
-  assert.deepEqual(form.sent, [['forma:form-run', { files: form.studio.files }]]);
+  assert.deepEqual(form.sent, [
+    ['forma:form-run', { files: form.studio.files, sessionTrust: true }],
+  ]);
 
   const vector = studioWith({ renderer: 'vector', scenario: 0 });
   assert.deepEqual(vector.commands.app_run({ backend: 'cpu' }), {
@@ -109,7 +112,7 @@ test('stop and Rust run commands only send requests', () => {
   );
   sent.length = 0;
   assert.equal(commands.rust_run().status, 'requested');
-  assert.deepEqual(sent, [['forma:rust-run', { files: studio.files }]]);
+  assert.deepEqual(sent, [['forma:rust-run', { files: studio.files, sessionTrust: true }]]);
   assert.deepEqual(commands.rust_stop(), { status: 'stop requested' });
 
   const offline = studioWith({ hot: null });
@@ -182,4 +185,15 @@ test('debugger and log commands drive the Studio controls', () => {
   assert.equal(commands.events_clear(), 'snapshot');
   assert.deepEqual(studio.logs, []);
   assert.deepEqual(commands.diagnostics_read(), { error: null, entry: 'ui/Demo.ui' });
+});
+
+test('the Rust runs refuse until a person trusted the project in the Studio', () => {
+  const untrusted = { granted: () => false };
+  const form = studioWith({ files: { 'ui/Demo.ui': FORM }, trust: untrusted });
+  assert.throws(() => form.commands.app_run({}), /подтверждения доверия/);
+  const plain = studioWith({ trust: untrusted });
+  assert.throws(() => plain.commands.rust_run(), /подтверждения доверия/);
+  assert.deepEqual([...form.sent, ...plain.sent], [], 'nothing reaches the dev server');
+  // The plain preview window runs the repository's own renderer, not project code.
+  assert.equal(plain.commands.app_run({}).renderer, 'vector');
 });

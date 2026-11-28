@@ -65,8 +65,17 @@ export function registerRunnerWebSockets(server, getClient) {
     }
   });
 
+  // Both runs build the project's own Rust; the Studio sends them only after a person trusted it.
+  const refuseUntrusted = (data, sender) => {
+    if (data?.sessionTrust === true) return false;
+    sender.send('forma:rust-output', {
+      kind: 'error',
+      text: 'Требуется подтверждение доверия проекту в текущей сессии Studio\n',
+    });
+    return true;
+  };
   server.ws.on('forma:form-run', (data, sender) => {
-    if (sender === getClient())
+    if (sender === getClient() && !refuseUntrusted(data, sender))
       runner.run(data?.files, {
         generated: true,
         native: true,
@@ -75,7 +84,7 @@ export function registerRunnerWebSockets(server, getClient) {
       });
   });
   server.ws.on('forma:rust-run', (data, sender) => {
-    if (sender === getClient()) runner.run(data?.files);
+    if (sender === getClient() && !refuseUntrusted(data, sender)) runner.run(data?.files);
   });
   server.ws.on('forma:rust-stop', (_, sender) => {
     if (sender === getClient()) runner.stop();

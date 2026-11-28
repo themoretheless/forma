@@ -198,3 +198,48 @@ test('runner-ws rejects forma:design-data requests without explicit sessionTrust
   assert.equal(replies[0].payload.id, 'req-1');
   assert.match(replies[0].payload.error, /доверия проекту/);
 });
+
+test('the Cargo run and the app window ask for the same session trust as design data', () => {
+  let allow = false;
+  const { bridge, buttons, sent, getConfirmCalls } = harness({ confirmResult: () => allow });
+  const [refresh, runApp, runRust] = buttons;
+  runRust.onclick();
+  runApp.onclick();
+  assert.equal(getConfirmCalls(), 2);
+  assert.deepEqual(
+    sent.filter(m => m.type === 'forma:rust-run'),
+    [],
+    'a refused prompt sends nothing',
+  );
+  allow = true;
+  runRust.onclick();
+  assert.equal(getConfirmCalls(), 3);
+  assert.equal(sent.filter(m => m.type === 'forma:rust-run')[0].sessionTrust, true);
+  refresh.onclick();
+  assert.equal(getConfirmCalls(), 3, 'one trust covers design data too');
+  bridge.revokeTrust();
+  allow = false;
+  runRust.onclick();
+  assert.equal(getConfirmCalls(), 4);
+  assert.equal(sent.filter(m => m.type === 'forma:rust-run').length, 1);
+});
+
+test('runner-ws refuses Rust runs without explicit sessionTrust', () => {
+  const listeners = new Map();
+  const replies = [];
+  const client = { send: (type, payload) => replies.push({ type, payload }) };
+  const server = {
+    ws: { on: (event, fn) => listeners.set(event, fn) },
+    httpServer: { once() {} },
+  };
+  registerRunnerWebSockets(server, () => client);
+  for (const event of ['forma:rust-run', 'forma:form-run']) {
+    listeners.get(event)({ files: { 'Cargo.toml': '[package]' } }, client);
+  }
+  assert.equal(replies.length, 2);
+  for (const reply of replies) {
+    assert.equal(reply.type, 'forma:rust-output');
+    assert.equal(reply.payload.kind, 'error');
+    assert.match(reply.payload.text, /доверия проекту/);
+  }
+});

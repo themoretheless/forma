@@ -1,5 +1,6 @@
 // @ts-check
 import { parse, resolve } from '../compiler/language.js';
+import { TRUST_REQUIRED } from './project-trust.js';
 
 export function createRuntimeCommands(studio, helpers) {
   const { $, hot } = studio;
@@ -8,7 +9,9 @@ export function createRuntimeCommands(studio, helpers) {
     app_run(args) {
       const { files, entry, compiled, state, error, renderer, vectorPreview } = studio;
       if (parse(files[entry]).defaults.contextType) {
-        hot.send('forma:form-run', { files });
+        // A typed form builds and runs the project's Rust: only after a person trusted it.
+        if (!studio.trust?.granted()) throw Error(TRUST_REQUIRED);
+        hot.send('forma:form-run', { files, sessionTrust: true });
         return {
           status: 'requested',
           renderer: 'generated-rust',
@@ -51,7 +54,8 @@ export function createRuntimeCommands(studio, helpers) {
     },
     rust_run() {
       if (!hot) throw Error('Requires local dev server');
-      hot.send('forma:rust-run', { files: studio.files });
+      if (!studio.trust?.granted()) throw Error(TRUST_REQUIRED);
+      hot.send('forma:rust-run', { files: studio.files, sessionTrust: true });
       return {
         status: 'requested',
         note: 'Read events_read for compilation output and exit code',
