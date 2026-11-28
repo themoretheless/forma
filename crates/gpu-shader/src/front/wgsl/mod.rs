@@ -25,6 +25,31 @@ use items::*;
 pub use text::*;
 pub use types::*;
 
+/// Keywords a top-level WGSL item can start with, after its attributes.
+const TOP_LEVEL_KEYWORDS: [&str; 10] = [
+    "alias",
+    "const",
+    "const_assert",
+    "diagnostic",
+    "enable",
+    "fn",
+    "override",
+    "requires",
+    "struct",
+    "var",
+];
+
+fn first_word(text: &str) -> &str {
+    let end = text
+        .find(|ch: char| ch.is_whitespace() || ch == '(' || ch == '{')
+        .unwrap_or(text.len());
+    if end == 0 {
+        &text[..text.chars().next().map_or(0, char::len_utf8)]
+    } else {
+        &text[..end]
+    }
+}
+
 pub fn parse_str(source: &str) -> Result<Module, ParseError> {
     let clean = strip_comments(source);
     validate_syntax(&clean)?;
@@ -38,6 +63,23 @@ pub fn parse_str(source: &str) -> Result<Module, ParseError> {
         const_values: BTreeMap::new(),
     };
     let items = split_top_level_items(&clean)?;
+    // Each pass below picks the items it knows by their leading keyword and skips the rest, so
+    // an item that starts with anything else would vanish without an error.
+    for item in &items {
+        if let Some((_, rest)) = parser.item(item)? {
+            let known = rest == ";"
+                || TOP_LEVEL_KEYWORDS
+                    .iter()
+                    .any(|keyword| strip_keyword(rest, keyword).is_some());
+            if !known {
+                return Err(parse_error_at(
+                    &clean,
+                    rest,
+                    format!("expected a declaration, found `{}`", first_word(rest)),
+                ));
+            }
+        }
+    }
 
     // Aliases and constant values come first so struct array sizes and workgroup sizes can
     // resolve them. A constant's own type may be a struct, so it is resolved after the structs.
