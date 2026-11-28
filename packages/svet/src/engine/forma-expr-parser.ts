@@ -502,6 +502,82 @@ function evalMemberExpr(
   return (objVal as Record<string, unknown>)[node.property];
 }
 
+// Methods an expression may call on a built-in value: those that read and return a new value.
+// Methods that change the value in place (push, sort, splice and the like) are left out: they
+// would change state without going through its signal.
+const PURE_ARRAY_METHODS = new Set([
+  'at',
+  'concat',
+  'entries',
+  'every',
+  'filter',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'flat',
+  'flatMap',
+  'includes',
+  'indexOf',
+  'join',
+  'keys',
+  'lastIndexOf',
+  'map',
+  'reduce',
+  'reduceRight',
+  'slice',
+  'some',
+  'toReversed',
+  'toSorted',
+  'toSpliced',
+  'toString',
+  'values',
+  'with',
+]);
+const PURE_STRING_METHODS = new Set([
+  'at',
+  'charAt',
+  'charCodeAt',
+  'codePointAt',
+  'concat',
+  'endsWith',
+  'includes',
+  'indexOf',
+  'lastIndexOf',
+  'localeCompare',
+  'normalize',
+  'padEnd',
+  'padStart',
+  'repeat',
+  'replace',
+  'replaceAll',
+  'slice',
+  'split',
+  'startsWith',
+  'substring',
+  'toLowerCase',
+  'toString',
+  'toUpperCase',
+  'trim',
+  'trimEnd',
+  'trimStart',
+]);
+const PURE_NUMBER_METHODS = new Set(['toExponential', 'toFixed', 'toPrecision', 'toString']);
+
+/** Whether an expression may call `property` on `target`: a function the value holds itself, or
+ * a pure method of an array, string or number. Methods inherited from any other prototype (a
+ * host object's class, a DOM node) are not reachable. */
+function callableMember(target: unknown, property: string): boolean {
+  if (Array.isArray(target)) return PURE_ARRAY_METHODS.has(property);
+  if (typeof target === 'string') return PURE_STRING_METHODS.has(property);
+  if (typeof target === 'number') return PURE_NUMBER_METHODS.has(property);
+  return (
+    (typeof target === 'object' || typeof target === 'function') &&
+    target !== null &&
+    Object.prototype.hasOwnProperty.call(target, property)
+  );
+}
+
 function evalCallExpr(node: Extract<ExprAst, { type: 'call' }>, scope: FormaEvalScope): unknown {
   const argVals = node.args.map(a => evalAstNode(a, scope));
   if (
@@ -513,6 +589,7 @@ function evalCallExpr(node: Extract<ExprAst, { type: 'call' }>, scope: FormaEval
   if (node.callee.type === 'member') {
     if (FORBIDDEN_MEMBER_KEYS.has(node.callee.property)) return undefined;
     const targetObj = evalAstNode(node.callee.object, scope);
+    if (!callableMember(targetObj, node.callee.property)) return undefined;
     const method = (targetObj as Record<string, unknown> | null | undefined)?.[
       node.callee.property
     ];
