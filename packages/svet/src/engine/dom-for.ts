@@ -67,7 +67,11 @@ export function Show<T>(props: {
         }
       }
     };
-    onCleanup(clearCurrent);
+    onCleanup(() => {
+      clearCurrent();
+      // The anchor belongs to this Show alone; leave nothing behind, as For does with its marker.
+      removeForDomNode(anchor);
+    });
 
     const mountBranch = (factory: () => ChildNodeValue) => {
       createRoot(dispose => {

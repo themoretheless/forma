@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   Show,
+  createRoot,
   mount,
   signal,
   createGpuTensor,
@@ -191,4 +192,19 @@ it('reset during branch rendering rejects stale output and preserves replacement
   fresh.set(11);
   expect(fresh()).toBe(11);
   fresh.dispose();
+});
+
+it('disposing the owner of a Show removes its anchor along with its branch', () => {
+  const condition = signal(true);
+  const host = document.createElement('div');
+  let dispose!: () => void;
+  createRoot(disposeRoot => {
+    dispose = disposeRoot;
+    host.appendChild(Show({ when: condition, children: () => document.createTextNode('on') }));
+  });
+  expect(host.textContent).toBe('on');
+  expect(host.childNodes.length).toBe(2);
+  dispose();
+  expect(host.childNodes.length).toBe(0);
+  condition.dispose();
 });
