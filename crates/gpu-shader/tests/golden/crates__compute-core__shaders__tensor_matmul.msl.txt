@@ -75,9 +75,19 @@ uint batch_address(uint index, uint operand, const device uint* params) {
     return offset;
 }
 
-kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], const device uint* params [[buffer(0)]], const device float* a [[buffer(1)]], const device float* b [[buffer(2)]], device float* output [[buffer(3)]]) {
+kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], const device uint* params [[buffer(0)]], const device float* a [[buffer(1)]], const device float* b [[buffer(2)]], device float* output [[buffer(3)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float tile_a[256];
     threadgroup float tile_b[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(tile_a); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&tile_a)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(tile_b); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&tile_b)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     const auto local_row = lid.x / 16u;
     const auto local_column = lid.x % 16u;

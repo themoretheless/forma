@@ -70,10 +70,23 @@ struct Params {
 
 constant uint WG = 128;
 
-kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float* points [[buffer(1)]], const device float* statistics [[buffer(2)]], device float* partials [[buffer(3)]]) {
+kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float* points [[buffer(1)]], const device float* statistics [[buffer(2)]], device float* partials [[buffer(3)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float3 sums[128];
     threadgroup float3 products_x[128];
     threadgroup float3 products_yz[128];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sums); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sums)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(products_x); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&products_x)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(products_yz); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&products_yz)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     auto d = float3(0.0);
     if (gid.x < params.count) {

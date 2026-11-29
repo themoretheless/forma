@@ -302,6 +302,9 @@ pub(super) fn emit_entry_point(
             "constant uint* _wgpu_buffer_sizes [[buffer({MSL_ARRAY_LENGTHS_BUFFER_SLOT})]]"
         ));
     }
+    if ep.stage == ShaderStage::Compute {
+        zero_workgroup_memory(&mut signature, module, func, &all_used_globals);
+    }
     let Signature { params, preamble } = signature;
 
     let ep_fn_name = if ep.name == "main" {
@@ -325,6 +328,60 @@ pub(super) fn emit_entry_point(
     );
     out.push_str(&body);
     out.push_str("}\n\n");
+}
+
+/// WGSL starts every `var<workgroup>` at zero; Metal leaves threadgroup memory undefined. The
+/// threads of the group clear its bytes between them, then wait for each other, before the body.
+fn zero_workgroup_memory(
+    signature: &mut Signature,
+    module: &Module,
+    func: &Function,
+    used: &BTreeSet<Handle<GlobalVariable>>,
+) {
+    let names: Vec<String> = used
+        .iter()
+        .map(|&gh| &module.global_variables[gh])
+        .filter(|gv| gv.space == AddressSpace::WorkGroup)
+        .map(|gv| gv.name.as_deref().unwrap_or("g").to_string())
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    // The index the shader already asks for, or one of our own.
+    let index = func
+        .arguments
+        .iter()
+        .enumerate()
+        .find(|(_, arg)| arg.binding == Some(Binding::BuiltIn(BuiltIn::LocalInvocationIndex)))
+        .map(|(idx, arg)| msl_arg_name(arg.name.as_deref(), idx))
+        .unwrap_or_else(|| {
+            signature
+                .params
+                .push("uint _wgpu_wg_index [[thread_index_in_threadgroup]]".to_string());
+            "_wgpu_wg_index".to_string()
+        });
+    signature
+        .params
+        .push("uint3 _wgpu_wg_size [[threads_per_threadgroup]]".to_string());
+    let preamble = &mut signature.preamble;
+    preamble.push_str(
+        "    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+",
+    );
+    for name in &names {
+        preamble.push_str(&format!(
+            "        for (uint _wgpu_i = {index}; _wgpu_i < sizeof({name}); _wgpu_i += _wgpu_wg_threads) {{
+            ((threadgroup uchar*)&{name})[_wgpu_i] = 0;
+        }}
+"
+        ));
+    }
+    preamble.push_str(
+        "    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+",
+    );
 }
 
 /// What an entry point is declared with: its parameter list, and the statements that open its

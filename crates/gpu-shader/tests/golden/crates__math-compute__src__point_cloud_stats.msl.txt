@@ -71,7 +71,7 @@ struct Params {
 constant uint WG = 256;
 constant float INF = 3.4028234663852886e38;
 
-kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float* points [[buffer(1)]], device float* out [[buffer(2)]]) {
+kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float* points [[buffer(1)]], device float* out [[buffer(2)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float4 mins[256];
     threadgroup float4 maxes[256];
     threadgroup float sx[256];
@@ -83,6 +83,43 @@ kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[
     threadgroup float syy[256];
     threadgroup float syz[256];
     threadgroup float szz[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(mins); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&mins)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(maxes); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&maxes)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sx); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sx)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sy); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sy)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sz); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sz)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sxx); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sxx)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sxy); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sxy)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sxz); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sxz)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(syy); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&syy)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(syz); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&syz)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(szz); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&szz)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     const auto i = gid.x;
     auto x = 0.0;

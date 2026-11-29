@@ -70,9 +70,19 @@ struct Params {
 
 constant uint WG = 256;
 
-kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float* queries [[buffer(1)]], const device float* targets [[buffer(2)]], device float* out_sum [[buffer(3)]], device float* out_max [[buffer(4)]]) {
+kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float* queries [[buffer(1)]], const device float* targets [[buffer(2)]], device float* out_sum [[buffer(3)]], device float* out_max [[buffer(4)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float sums[256];
     threadgroup float maxes[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(sums); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&sums)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(maxes); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&maxes)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     const auto q = gid.x;
     auto best = 0.0;

@@ -97,9 +97,19 @@ float3 interp_edge(float3 p0, float s0, float3 p1, float s1) {
   return p0 + t * (p1 - p0);
 }
 
-kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], constant SlicerParams& params [[buffer(0)]], const device float* vertices [[buffer(1)]], const device uint* indices [[buffer(2)]], device _wgpu_arr<atomic_uint, 1>& segment_counter [[buffer(3)]], device float* out_segments [[buffer(4)]]) {
+kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], constant SlicerParams& params [[buffer(0)]], const device float* vertices [[buffer(1)]], const device uint* indices [[buffer(2)]], device _wgpu_arr<atomic_uint, 1>& segment_counter [[buffer(3)]], device float* out_segments [[buffer(4)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup atomic_uint wg_counter;
     threadgroup uint wg_base;
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(wg_counter); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&wg_counter)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(wg_base); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&wg_base)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
   if (lid.x == 0u) {
     atomic_store_explicit(&wg_counter, 0u, memory_order_relaxed);

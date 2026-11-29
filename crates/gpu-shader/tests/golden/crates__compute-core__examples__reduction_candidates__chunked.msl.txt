@@ -71,8 +71,15 @@ struct Params {
 constant uint WG = 256;
 constant uint ITEMS = 4;
 
-kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& p [[buffer(0)]], const device float* input [[buffer(1)]], device float* output [[buffer(2)]]) {
+kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& p [[buffer(0)]], const device float* input [[buffer(1)]], device float* output [[buffer(2)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float scratch[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(scratch); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&scratch)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     _wgpu_arr<float, ITEMS> sums = {};
     const auto stride = p.groups * WG * ITEMS;

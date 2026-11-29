@@ -66,8 +66,15 @@ float product(uint a, uint b, const device float* input, const device float* wei
 float product(uint a, uint b, const device float* input, const device float* weight) {
  return input[a] * weight[b]; }
 
-kernel void _wgpu_entry_main(uint3 group [[threadgroup_position_in_grid]], uint3 lane [[thread_position_in_threadgroup]], const device uint* params [[buffer(0)]], const device float* input [[buffer(1)]], const device float* weight [[buffer(2)]], device float* output [[buffer(3)]]) {
+kernel void _wgpu_entry_main(uint3 group [[threadgroup_position_in_grid]], uint3 lane [[thread_position_in_threadgroup]], const device uint* params [[buffer(0)]], const device float* input [[buffer(1)]], const device float* weight [[buffer(2)]], device float* output [[buffer(3)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float partial[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(partial); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&partial)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     auto index = group.x;
     while (true) {

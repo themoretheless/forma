@@ -77,3 +77,33 @@ fn the_supported_forms_still_translate() {
         );
     }
 }
+
+#[test]
+fn workgroup_memory_starts_at_zero() {
+    let source = "var<workgroup> acc: array<f32, 4>;\nvar<workgroup> hits: atomic<u32>;\n\
+        @group(0) @binding(0) var<storage, read_write> o: array<f32>;\n\
+        @compute @workgroup_size(4) fn main(@builtin(local_invocation_index) li: u32) {\n\
+        acc[li] += 1.0; atomicAdd(&hits, 1u); workgroupBarrier(); o[li] = acc[li]; }";
+    let msl = translate(source).unwrap();
+    // The shader's own index clears the bytes; no second index parameter is added.
+    assert!(msl.contains("_wgpu_i = li;"), "{msl}");
+    assert!(!msl.contains("_wgpu_wg_index"), "{msl}");
+    for name in ["acc", "hits"] {
+        assert!(msl.contains(&format!("_wgpu_i < sizeof({name})")), "{msl}");
+    }
+    let zeroing = msl.find("sizeof(acc)").unwrap();
+    let barrier = msl[zeroing..].find("threadgroup_barrier").unwrap() + zeroing;
+    let body = msl.find("acc[li] +=").unwrap();
+    assert!(
+        barrier < body,
+        "the group waits for the clearing before the body runs"
+    );
+
+    // A kernel without workgroup memory is unchanged.
+    let plain = translate(
+        "@group(0) @binding(0) var<storage, read_write> o: array<f32>;\n\
+         @compute @workgroup_size(1) fn main() { o[0] = 1.0; }",
+    )
+    .unwrap();
+    assert!(!plain.contains("threads_per_threadgroup"));
+}

@@ -61,8 +61,15 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
-kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], const device uint* p [[buffer(0)]], const device uint* indices [[buffer(1)]], device atomic_uint* invalid [[buffer(2)]]) {
+kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], const device uint* p [[buffer(0)]], const device uint* indices [[buffer(1)]], device atomic_uint* invalid [[buffer(2)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup uint scratch[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(scratch); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&scratch)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     auto sum = 0u;auto i = gid.x;
     while (i<p[0]) {auto rem = i;auto _wgpu_ident_address = p[3];for (auto axis = p[1]; axis>0u; axis--){const auto d = 6u+(axis-1u)*2u;_wgpu_ident_address+=(rem%p[d])*p[d+1u];rem/=p[d];}sum+=select(0u, 1u, indices[_wgpu_ident_address]>=p[4]);if (p[2]*256u>=p[0]-i) {break;}i+=p[2]*256u;}

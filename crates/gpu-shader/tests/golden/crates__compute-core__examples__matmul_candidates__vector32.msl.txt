@@ -68,9 +68,19 @@ struct Params {
     uint groups;
 };
 
-kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float4* a [[buffer(1)]], const device float4* b [[buffer(2)]], device float4* output [[buffer(3)]]) {
+kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3 wid [[threadgroup_position_in_grid]], constant Params& params [[buffer(0)]], const device float4* a [[buffer(1)]], const device float4* b [[buffer(2)]], device float4* output [[buffer(3)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup float4 tile_a[256];
     threadgroup float4 tile_b[256];
+    {
+        const uint _wgpu_wg_threads = _wgpu_wg_size.x * _wgpu_wg_size.y * _wgpu_wg_size.z;
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(tile_a); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&tile_a)[_wgpu_i] = 0;
+        }
+        for (uint _wgpu_i = _wgpu_wg_index; _wgpu_i < sizeof(tile_b); _wgpu_i += _wgpu_wg_threads) {
+            ((threadgroup uchar*)&tile_b)[_wgpu_i] = 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
 
     const auto lane_row = (lid.x / 8u) * 4u;
     const auto lane_col4 = lid.x % 8u;
