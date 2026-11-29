@@ -6,6 +6,14 @@ use std::sync::Arc;
 pub mod ir;
 pub use ir::{ClipId, ClipNode, DisplayItem, DisplayItemKind, RasterizeOpts, Transform2D};
 
+/// Copy directly into JavaScript-owned storage without an intermediate Rust Vec.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn wasm_f32_array(values: &[f32]) -> js_sys::Float32Array {
+    let out = js_sys::Float32Array::new_with_length(values.len() as u32);
+    out.copy_from(values);
+    out
+}
+
 /// Single geometric primitive yielded in painter order for a control.
 pub(crate) enum ControlPrimitive<'a> {
     Label {

@@ -119,10 +119,15 @@ export async function createGpuPainter(canvas, onFailure) {
       const paramsChanged = paintsChanged || scrolled || widthKey !== width || heightKey !== height;
       try {
         const tiles = tilesChanged ? model.gpu_tiles(width, height, scale, false) : null;
-        const commands = changed ? model.gpu_commands(scale, false) : null;
-        let edges = changed ? model.gpu_edges(scale, false) : null;
-        if (edges && !edges.length) edges = new Float32Array(4);
         const paints = paintsChanged ? model.gpu_paints() : null;
+        const params = paramsChanged ? model.gpu_params(width, height, scale, false) : null;
+        let edges = changed
+          ? (model.gpu_edges_array?.(scale, false) ?? model.gpu_edges(scale, false))
+          : null;
+        const commands = changed
+          ? (model.gpu_commands_array?.(scale, false) ?? model.gpu_commands(scale, false))
+          : null;
+        if (edges && !edges.length) edges = new Float32Array(4);
         validate(commands);
         validate(edges);
         validate(tiles);
@@ -143,8 +148,7 @@ export async function createGpuPainter(canvas, onFailure) {
           });
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
-        if (paramsChanged)
-          device.queue.writeBuffer(uniform, 0, model.gpu_params(width, height, scale, false));
+        if (params) device.queue.writeBuffer(uniform, 0, params);
         const encoder = device.createCommandEncoder();
         const pass = encoder.beginRenderPass({
           colorAttachments: [

@@ -1,4 +1,6 @@
 // @ts-check
+import { createSerialQueue } from '../shared/serial-queue.js';
+
 // Where the open project is kept: always in the browser, and in a folder on disk when one is
 // attached. It owns no DOM; the editor is told the outcome through `status`.
 
@@ -12,16 +14,9 @@
 export function createProjectStore({ key, writeProject, writeDirectoryProject, status }) {
   let directory = null,
     // What the folder holds, so a save writes only the files that changed.
-    saved = {},
-    // Folder writes run one after another. Two overlapping writes of the same file could finish
-    // in either order and leave the older text on disk under a "saved" status.
-    writes = Promise.resolve();
-
-  const enqueue = work => {
-    const run = writes.then(work);
-    writes = run.catch(() => {});
-    return run;
-  };
+    saved = {};
+  // Two overlapping writes of the same file could otherwise leave older text on disk.
+  const enqueue = createSerialQueue();
 
   return {
     /** The attached folder handle, or `null`. */

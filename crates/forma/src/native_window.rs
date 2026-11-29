@@ -220,7 +220,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                 let (x, y) = self.pointer;
                 if let Some(chooser) = &mut self.shell.chooser {
                     chooser.pointer(x, y, 0);
-                } else {
+                } else if !self.app.on_canvas_pointer(CanvasPointerPhase::Move, x, y)? {
                     self.focus_sensitive_input(&mut |runtime| runtime.pointer(x, y, 0))?;
                     let mut cursor = winit::window::CursorIcon::Default;
                     self.app
@@ -253,7 +253,14 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                         self.select_backend(chosen);
                     }
                 } else {
-                    self.primary_button(pressed, Instant::now())?;
+                    let phase = if pressed {
+                        CanvasPointerPhase::Press
+                    } else {
+                        CanvasPointerPhase::Release
+                    };
+                    if !self.app.on_canvas_pointer(phase, x, y)? {
+                        self.primary_button(pressed, Instant::now())?;
+                    }
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
@@ -290,10 +297,20 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                 let (x, y) = (location.x as f32 / scale, location.y as f32 / scale);
                 self.touch_input(device_id, id, phase, x, y)?;
             }
-            WindowEvent::Focused(focused) => self.focus_changed(focused)?,
+            WindowEvent::Focused(focused) => {
+                if !focused {
+                    self.app.on_canvas_pointer(
+                        CanvasPointerPhase::Cancel,
+                        self.pointer.0,
+                        self.pointer.1,
+                    )?;
+                }
+                self.focus_changed(focused)?;
+            }
 
             WindowEvent::ModifiersChanged(modifiers) => {
                 let held = NativeModifiers::from_state(modifiers.state());
+                self.app.on_modifiers_changed(held);
                 (self.shift, self.alt) = (held.shift, held.alt);
                 (self.control, self.command) = (held.control, held.command);
             }

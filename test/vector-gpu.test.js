@@ -193,6 +193,30 @@ test('same painter retries bind-group creation after replacing a buffer', async 
   assert.equal(painter.snapshot().frames, 2);
 });
 
+test('direct WASM arrays replace intermediate command and edge clones', async t => {
+  const { painter, state } = await fixture(t);
+  const scene = model();
+  scene.geometry_revision = () => 0;
+  scene.visual_revision = () => 0;
+  const calls = [];
+  scene.gpu_edges = () => assert.fail('owned edges fallback must not run');
+  scene.gpu_commands = () => assert.fail('owned commands fallback must not run');
+  scene.gpu_edges_array = () => {
+    calls.push('edges');
+    return scene.edges;
+  };
+  scene.gpu_commands_array = () => {
+    calls.push('commands');
+    return scene.commands;
+  };
+  painter.draw(scene, 64, 64, 1);
+  assert.deepEqual(calls, ['edges', 'commands']);
+  assert.ok(state.writes.some(({ data }) => data === scene.commands));
+  assert.ok(state.writes.some(({ data }) => data === scene.edges));
+  painter.draw(scene, 64, 64, 1);
+  assert.deepEqual(calls, ['edges', 'commands'], 'unchanged geometry stays resident');
+});
+
 test('editing geometry in the same runtime uploads fresh text; unchanged paint keeps geometry', async t => {
   const { painter } = await fixture(t);
   const scene = model();

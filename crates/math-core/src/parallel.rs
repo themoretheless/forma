@@ -21,6 +21,33 @@ pub fn available_threads() -> usize {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+std::thread_local! {
+    static IN_PARALLEL_WORKER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct WorkerGuard;
+#[cfg(not(target_arch = "wasm32"))]
+impl WorkerGuard {
+    fn enter() -> Self {
+        IN_PARALLEL_WORKER.set(true);
+        Self
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        IN_PARALLEL_WORKER.set(false);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+fn can_spawn(threads: usize) -> bool {
+    threads > 1 && !IN_PARALLEL_WORKER.get()
+}
+
 /// Maps a slice `items` in parallel into an ordered `Vec<R>` when `items.len() > min_chunk`
 /// and multiple hardware threads are available. Preserves exact element order.
 pub fn par_map<T, R, F>(items: &[T], min_chunk: usize, f: F) -> Vec<R>
@@ -37,7 +64,7 @@ where
     {
         let min_chunk = min_chunk.max(1);
         let threads = available_threads();
-        if threads > 1 && len > min_chunk {
+        if can_spawn(threads) && len > min_chunk {
             let chunk_size = len.div_ceil(threads).max(min_chunk);
             if len > chunk_size {
                 let mut out = Vec::with_capacity(len);
@@ -46,6 +73,7 @@ where
                     for chunk in items.chunks(chunk_size) {
                         let f_ref = &f;
                         handles.push(s.spawn(move || {
+                            let _worker = WorkerGuard::enter();
                             let mut part = Vec::with_capacity(chunk.len());
                             for item in chunk {
                                 part.push(f_ref(item));
@@ -83,7 +111,7 @@ where
     {
         let min_chunk = min_chunk.max(1);
         let threads = available_threads();
-        if threads > 1 && len > min_chunk {
+        if can_spawn(threads) && len > min_chunk {
             let chunk_size = len.div_ceil(threads).max(min_chunk);
             if len > chunk_size {
                 let mut out = Vec::with_capacity(len);
@@ -94,6 +122,7 @@ where
                         let end = (start + chunk_size).min(len);
                         let f_ref = &f;
                         handles.push(s.spawn(move || {
+                            let _worker = WorkerGuard::enter();
                             let mut part = Vec::with_capacity(end - start);
                             for idx in start..end {
                                 part.push(f_ref(idx));
@@ -138,7 +167,7 @@ where
     {
         let min_chunk = min_chunk.max(1);
         let threads = available_threads();
-        if threads > 1 && len > min_chunk {
+        if can_spawn(threads) && len > min_chunk {
             let chunk_size = len.div_ceil(threads).max(min_chunk);
             if len > chunk_size {
                 let mut out = Vec::with_capacity(len);
@@ -148,6 +177,7 @@ where
                     for chunk in items.chunks(chunk_size) {
                         let f_ref = &f;
                         handles.push(s.spawn(move || {
+                            let _worker = WorkerGuard::enter();
                             let mut part = Vec::with_capacity(chunk.len());
                             for item in chunk {
                                 part.push(f_ref(item)?);
@@ -208,5 +238,27 @@ mod tests {
             }
         });
         assert_eq!(res, Err(19));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn nested_parallel_maps_stay_on_their_worker_and_preserve_order() {
+        std::thread_local! {
+            static OUTER_WORKER: std::cell::Cell<Option<std::thread::ThreadId>> =
+                const { std::cell::Cell::new(None) };
+        }
+        let input: Vec<usize> = (0..128).collect();
+        let out = par_map(&input, 1, |&x| {
+            OUTER_WORKER.set(Some(std::thread::current().id()));
+            par_map_index(8, 1, |i| {
+                assert_eq!(OUTER_WORKER.get(), Some(std::thread::current().id()));
+                x + i
+            })
+        });
+        let expected: Vec<Vec<usize>> = input
+            .iter()
+            .map(|&x| (0..8).map(|i| x + i).collect())
+            .collect();
+        assert_eq!(out, expected);
     }
 }

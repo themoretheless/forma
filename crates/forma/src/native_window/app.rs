@@ -9,6 +9,15 @@ pub enum NativeRenderer {
     Gpu,
 }
 
+/// Mouse input for an application's custom drawing surface, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasPointerPhase {
+    Press,
+    Move,
+    Release,
+    Cancel,
+}
+
 /// Application interface consumed by the native window host.
 pub trait NativeApp {
     fn update(&mut self, input: &mut dyn FnMut(&mut crate::Runtime)) -> Result<(), String>;
@@ -55,6 +64,20 @@ pub trait NativeApp {
     fn on_waker(&self, _waker: NativeWaker) -> Result<(), String> {
         Ok(())
     }
+
+    /// Return true when a custom canvas consumed this mouse event. Unhandled
+    /// events continue through the ordinary Forma controls.
+    fn on_canvas_pointer(
+        &mut self,
+        _phase: CanvasPointerPhase,
+        _x: f32,
+        _y: f32,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Reports the modifiers held for pointer selection and other gestures.
+    fn on_modifiers_changed(&mut self, _held: NativeModifiers) {}
 
     /// Sees a key before the runtime does. Return `true` to mark it handled: the
     /// runtime then receives nothing for this event. Keys the demo host captures

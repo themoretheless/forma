@@ -223,6 +223,14 @@ fn main() {
             black_box(fresh.gpu_edges(1., false).len());
             black_box(fresh.gpu_tiles(900, 600, 1., false).len());
         });
+        // Rust half of the direct-array path: no commands/edges clones, tiles still owned.
+        measure("gpu_transport_direct_model", count, 6, || {
+            let fresh = Runtime::from_sources(black_box(source), black_box(component)).unwrap();
+            black_box(fresh.gpu_tiles(900, 600, 1., false).len());
+            let list = fresh.vector_snapshot(1., false);
+            black_box(list.commands.len());
+            black_box(list.edges.len());
+        });
         measure("gpu_transport_warm", count, 6, || {
             black_box(model.gpu_commands(1., false).len());
             black_box(model.gpu_edges(1., false).len());

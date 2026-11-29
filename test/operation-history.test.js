@@ -63,3 +63,50 @@ test('only the newest operations up to the limit are kept', async () => {
   while (await history.undo());
   assert.deepEqual(log, ['undo c', 'undo b']);
 });
+
+test('overlapping asynchronous transitions stay serialized and preserve redo order', async () => {
+  const log = [],
+    releases = new Map();
+  const controlled = label => ({
+    label,
+    undo: () => {
+      log.push(`undo ${label}`);
+      return new Promise(resolve => releases.set(label, () => resolve(true)));
+    },
+    redo: async () => (log.push(`redo ${label}`), true),
+  });
+  const history = createOperationHistory();
+  history.push(controlled('a'));
+  history.push(controlled('b'));
+
+  const first = history.undo();
+  const second = history.undo();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(log, ['undo b'], 'the second undo must wait for the first');
+  releases.get('b')();
+  assert.equal(await first, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(log, ['undo b', 'undo a']);
+  releases.get('a')();
+  assert.equal(await second, true);
+
+  await history.redo();
+  await history.redo();
+  assert.deepEqual(log, ['undo b', 'undo a', 'redo a', 'redo b']);
+});
+
+test('a rejected asynchronous transition does not block later operations', async () => {
+  const log = [];
+  const history = createOperationHistory();
+  history.push({
+    label: 'broken',
+    undo: async () => {
+      throw Error('failed');
+    },
+    redo: async () => true,
+  });
+  await assert.rejects(history.undo(), /failed/);
+  history.push(operation(log, 'next'));
+  assert.equal(await history.undo(), true);
+  assert.deepEqual(log, ['undo next']);
+});

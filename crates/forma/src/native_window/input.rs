@@ -172,6 +172,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
             // OS focus loss may omit the matching IME/modifier/touch end events.
             self.ime.cancelled |= self.ime.pending();
             self.ime.composing = false;
+            self.app.on_modifiers_changed(NativeModifiers::default());
             self.shift = false;
             self.command = false;
             self.control = false;

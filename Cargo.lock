@@ -982,6 +982,7 @@ dependencies = [
  "gpu-compute",
  "gpu-runtime",
  "gpu-shader",
+ "js-sys",
  "libc",
  "memory-budget",
  "objc",

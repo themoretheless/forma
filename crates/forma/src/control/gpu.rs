@@ -10,6 +10,18 @@ impl Button {
     pub fn gpu_edges(&self, scale: f32, background: bool) -> Vec<f32> {
         self.vector_list(scale, background).edges.clone()
     }
+
+    /// Direct JavaScript-owned arrays avoid the intermediate Rust clones above.
+    #[cfg(target_arch = "wasm32")]
+    pub fn gpu_commands_array(&self, scale: f32, background: bool) -> js_sys::Float32Array {
+        display_list::wasm_f32_array(&self.vector_list(scale, background).commands)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn gpu_edges_array(&self, scale: f32, background: bool) -> js_sys::Float32Array {
+        display_list::wasm_f32_array(&self.vector_list(scale, background).edges)
+    }
+
     pub fn gpu_tiles(&self, width: u32, height: u32, scale: f32, background: bool) -> Vec<u32> {
         if width == 0
             || height == 0

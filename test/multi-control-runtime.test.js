@@ -32,6 +32,8 @@ test(
       assert.deepEqual(Array.from(r.gpu_paints()).slice(0, 4), [1, 0, 0, 1]);
       assert.deepEqual(Array.from(r.gpu_paints()).slice(8, 12), [0, 1, 0, 1]);
       const geometry = r.gpu_commands(1, false);
+      assert.deepEqual(r.gpu_commands_array(1, false), geometry);
+      assert.deepEqual(r.gpu_edges_array(1, false), r.gpu_edges(1, false));
       r.pointer(30, 100, 1);
       r.pointer(30, 100, 2);
       assert.equal(r.control_clicks(0), 0);

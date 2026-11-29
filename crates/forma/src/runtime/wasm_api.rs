@@ -374,6 +374,17 @@ impl Runtime {
         self.vector_snapshot(s, b).edges.clone()
     }
 
+    /// Direct JavaScript-owned arrays avoid the intermediate Rust clones above.
+    #[cfg(target_arch = "wasm32")]
+    pub fn gpu_commands_array(&self, s: f32, b: bool) -> js_sys::Float32Array {
+        crate::display_list::wasm_f32_array(&self.vector_snapshot(s, b).commands)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn gpu_edges_array(&self, s: f32, b: bool) -> js_sys::Float32Array {
+        crate::display_list::wasm_f32_array(&self.vector_snapshot(s, b).edges)
+    }
+
     pub fn gpu_tiles(&self, w: u32, h: u32, s: f32, b: bool) -> Vec<u32> {
         if w == 0 || h == 0 || w > 8192 || h > 8192 || !s.is_finite() || s <= 0. {
             return vec![];
