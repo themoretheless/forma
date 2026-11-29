@@ -3,6 +3,11 @@
 use super::*;
 
 pub fn strip_comments(src: &str) -> String {
+    strip_comments_checked(src).0
+}
+
+/// [`strip_comments`], also saying whether the source ends inside an unclosed block comment.
+pub(super) fn strip_comments_checked(src: &str) -> (String, bool) {
     let mut out = String::with_capacity(src.len());
     let bytes = src.as_bytes();
     let mut i = 0;
@@ -46,7 +51,7 @@ pub fn strip_comments(src: &str) -> String {
             i += ch.len_utf8();
         }
     }
-    out
+    (out, block_depth > 0)
 }
 
 pub(super) fn validate_syntax(clean: &str) -> Result<(), ParseError> {

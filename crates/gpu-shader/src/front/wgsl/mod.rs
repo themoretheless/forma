@@ -51,7 +51,14 @@ fn first_word(text: &str) -> &str {
 }
 
 pub fn parse_str(source: &str) -> Result<Module, ParseError> {
-    let clean = strip_comments(source);
+    let (clean, unclosed) = strip_comments_checked(source);
+    if unclosed {
+        return Err(parse_error_at(
+            &clean,
+            clean.trim_end(),
+            "block comment is never closed",
+        ));
+    }
     validate_syntax(&clean)?;
     let mut parser = ModuleParser {
         clean: &clean,
@@ -258,9 +265,19 @@ impl<'a> ModuleParser<'a> {
         let mut offset = 0u32;
         let mut max_align = 1u32;
 
-        for field in split_comma_top_level(body) {
+        let fields = split_comma_top_level(body);
+        let last = fields.len().saturating_sub(1);
+        for (index, field) in fields.into_iter().enumerate() {
             let field = field.trim().trim_end_matches(';').trim();
             if field.is_empty() {
+                // Only the place after a trailing comma may be empty.
+                if index != last {
+                    return Err(parse_error_at(
+                        self.clean,
+                        body,
+                        format!("struct `{struct_name}` has an empty member"),
+                    ));
+                }
                 continue;
             }
             let (member, member_align, member_size) =
