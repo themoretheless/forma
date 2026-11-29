@@ -19,7 +19,7 @@
   `compute-mlx`, `compute-cuda` и `swap-store` отделены строгим ациклическим графом зависимостей
   (`scripts/check-layering.mjs`), так что `forma` не зависит от прикладных ML/CUDA/compute-крейтов.
 - **Политика компилятора Rust:** минимально поддерживаемый стабильный компилятор по workspace —
-  `rust-version = "1.92"`; точный воспроизводимый toolchain для WASM-артефактов и lint-ratchet в CI
+  `rust-version = "1.96"`; точный воспроизводимый toolchain для WASM-артефактов и lint-ratchet в CI
   закреплён в `rust-toolchain.toml` (`1.97.1`).
 
 ## Сделано

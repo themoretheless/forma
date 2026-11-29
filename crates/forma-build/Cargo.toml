@@ -2,7 +2,7 @@
 name = "forma-build"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.96"
 publish = false
 description = "Standalone .ui component linker, SVG shape parser and typed Rust form code generator"
 license = "MIT OR Apache-2.0"

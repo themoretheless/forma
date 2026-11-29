@@ -2,7 +2,7 @@
 name = "gpu-kit"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.96"
 publish = false
 description = "Reusable GPU building blocks over one wgpu-shaped API: backend selection, GPU resource credit leases, mesh and PBR material rendering"
 license = "MIT OR Apache-2.0"

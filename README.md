@@ -19,7 +19,7 @@
   типизированных Rust-форм крейтом [`crates/forma-build`](crates/forma-build) (из `build.rs` без
   Node.js) поверх `ViewModel` (`forma::binding::{Context, Property}`), нативное окно через
   `forma::native_window` (`NativeApp`) и браузерный Web/WASM-рантайм (`public/vector-pkg`).
-  Минимальный стабильный компилятор Rust для Cargo-потребителей — `rust-version = "1.92"`, а
+  Минимальный стабильный компилятор Rust для Cargo-потребителей — `rust-version = "1.96"`, а
   `rust-toolchain.toml` (`1.97.1`) закрепляет точный toolchain CI для воспроизводимой сборки WASM и
   линтеров.
 - **Svet (`packages/svet`):** отдельный реактивный UI/DOM/WebGPU-движок; из корневого workspace

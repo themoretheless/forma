@@ -2,7 +2,7 @@
 name = "svet-wasm"
 version = "0.3.8"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.96"
 publish = false
 description = "Svet Engine C-ABI / WebAssembly adapter over svet-graph, svet-reconcile and svet-gpu-arena"
 license = "MIT OR Apache-2.0"

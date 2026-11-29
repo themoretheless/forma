@@ -768,3 +768,15 @@
   нет, ошибки тоже нет. Возвращённый `EffectHandle` уже удалён.
 - Чтобы эффект пережил удаление, создавайте его внутри `createRoot(...)` в том же cleanup: корень,
   созданный явно, и его эффекты живут до собственного `dispose`.
+
+## 42. Минимальная версия Rust поднята с 1.92 до 1.96
+
+- `rust-version` во всех манифестах (корневой workspace, все крейты, примеры `binding-app` и
+  `language-app`, отдельный манифест `svet-wasm`) теперь `1.96`. Потребители на Rust 1.92–1.95
+  получат отказ Cargo при сборке.
+- Причина: `Atomic*::fetch_update` помечен устаревшим в пользу `try_update`, стабильного с 1.96.
+  Три вызова (`crates/forma/src/text_input.rs`, `crates/compute-mlx/src/native/compiled.rs`,
+  `crates/compute-cuda/src/program/builder.rs`) переведены на `try_update`; поведение то же.
+- Проверено: `cargo +1.96.0 check --locked --workspace` и проверка `svet-wasm` проходят.
+  Закреплённый тулчейн CI (`rust-toolchain.toml`, 1.97.1) не менялся. Изменение в `compute-cuda`
+  на CUDA-железе не запускалось.

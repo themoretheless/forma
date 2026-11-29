@@ -15,7 +15,7 @@
 (`svet-graph`, `svet-reconcile`, `svet-gpu-arena`).
 Один корневой `Cargo.lock`, один `target/` и общий профиль `release` (`lto = "fat"`, `codegen-units = 1`).
 Минимальная поддерживаемая версия стабильного компилятора для потребителей Cargo зафиксирована как
-`rust-version = "1.92"`, тогда как `rust-toolchain.toml` (`1.97.1`) закрепляет точный toolchain CI для
+`rust-version = "1.96"`, тогда как `rust-toolchain.toml` (`1.97.1`) закрепляет точный toolchain CI для
 воспроизводимой сборки WASM и Clippy-ratchet.
 
 Ранее отложенные `crates/gpu-compute` и `crates/gpu-kit` возвращены в корневой workspace после обновления

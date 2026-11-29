@@ -2,7 +2,7 @@
 name = "svet-graph"
 version = "0.3.8"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.96"
 publish = false
 description = "Svet reactive push-pull DAG core and safe owned host Context"
 license = "MIT OR Apache-2.0"

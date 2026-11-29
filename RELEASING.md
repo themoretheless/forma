@@ -61,7 +61,7 @@ checkout. Не подкачиваем «последний Runtime» во вре
 
 Rust для воспроизводимой сборки CI и Clippy-ratchet закреплён в `rust-toolchain.toml` (1.97.1),
 Node — в `.node-version` (22.23.2). Минимально поддерживаемый стабильный компилятор для Cargo-потребителей
-в `Cargo.toml` задан как `rust-version = "1.92"`. CLI `wasm-bindgen` должен точно соответствовать
+в `Cargo.toml` задан как `rust-version = "1.96"`. CLI `wasm-bindgen` должен точно соответствовать
 зависимости Runtime (сейчас `0.2.130`). Версии GitHub Actions закреплены полными SHA:
 [checkout](https://github.com/actions/checkout),
 [setup-node](https://github.com/actions/setup-node),

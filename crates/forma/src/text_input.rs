@@ -12,7 +12,7 @@ fn allocate_semantic_revision(counter: &std::sync::atomic::AtomicU32) -> u32 {
     use std::sync::atomic::Ordering::Relaxed;
     // Zero disables transport caching permanently after the finite key space is exhausted.
     counter
-        .fetch_update(Relaxed, Relaxed, |value| Some(value.saturating_add(1)))
+        .try_update(Relaxed, Relaxed, |value| Some(value.saturating_add(1)))
         .expect("update always returns Some")
         .checked_add(1)
         .unwrap_or(0)

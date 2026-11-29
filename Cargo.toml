@@ -1,6 +1,6 @@
 # One workspace for every crate the repository builds: one lockfile, one target directory and one
 # place for lints and profiles. Decisions and exclusions are explained in docs/adr/0001-cargo-workspace.md.
-# Policy: `rust-version = "1.92"` is the minimum supported stable compiler for Cargo consumers, while
+# Policy: `rust-version = "1.96"` is the minimum supported stable compiler for Cargo consumers, while
 # `rust-toolchain.toml` pins the exact compiler used in CI for reproducible WASM artifacts and lint ratchets.
 [workspace]
 resolver = "2"
@@ -62,7 +62,7 @@ exclude = [
 ]
 
 [workspace.package]
-rust-version = "1.92"
+rust-version = "1.96"
 
 # Was crates/forma/Cargo.toml [profile.release]: it ships the native runtime and forma.wasm.
 [profile.release]
