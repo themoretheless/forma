@@ -10,6 +10,7 @@ use wasm_bindgen::prelude::*;
 
 mod a11y;
 mod bindings;
+pub(crate) use bindings::BindingWrite;
 mod canvas;
 mod links;
 mod loading;

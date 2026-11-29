@@ -135,6 +135,36 @@ impl Runtime {
         Ok(())
     }
 
+    /// Why a binding write of `kind` to control `index` would be refused, checked without
+    /// changing anything; `None` when the write would be accepted. A form checks every write
+    /// first so a refused one leaves no earlier write applied.
+    pub(crate) fn binding_write_error(&self, index: usize, kind: BindingWrite) -> Option<String> {
+        let Some(control) = self.controls.get(index) else {
+            return Some(format!("Unknown control {index}"));
+        };
+        let editable = self.editors.get(index).is_some_and(Option::is_some);
+        match kind {
+            BindingWrite::Value if !editable => {
+                Some(format!("Control {index} has no editable value"))
+            }
+            BindingWrite::Text => {
+                let count = usize::from(control.template.text.is_some())
+                    + control
+                        .template
+                        .content
+                        .iter()
+                        .filter(|c| matches!(c, crate::template::Content::Text { .. }))
+                        .count();
+                (count != 1 || editable).then(|| {
+                    format!(
+                        "Control {index}: text binding requires exactly one non-editable text primitive"
+                    )
+                })
+            }
+            _ => None,
+        }
+    }
+
     /// Text bindings target a single text primitive; ambiguous rich content is
     /// rejected instead of silently replacing captions or icons as well.
     pub fn set_binding_text(&mut self, index: usize, value: &str) -> Result<(), String> {
@@ -228,4 +258,12 @@ impl Runtime {
         self.refresh_editors();
         self.update_revision(before);
     }
+}
+
+/// The kind of value a binding writes into a control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BindingWrite {
+    Value,
+    Text,
+    Disabled,
 }

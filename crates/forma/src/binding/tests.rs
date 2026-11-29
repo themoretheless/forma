@@ -453,3 +453,25 @@ fn a_typed_radio_group_writes_the_chosen_value() {
     assert_eq!(vm.choice.get(), "a");
     assert_eq!(painted(&form), before, "and back");
 }
+
+#[test]
+fn a_refused_binding_write_leaves_every_control_as_it_was() {
+    let mut form = Form::new(
+        "component Demo { Frame { width:200; height:100; \
+         Button { x:0; y:0; width:80; height:30; } Button { x:0; y:40; width:80; height:30; } } }",
+        "component Button { Rectangle { Text { text:'orig'; } } }",
+    )
+    .unwrap();
+    let first = form.add_control(0, Context::new(Rc::new(()))).unwrap();
+    let second = form.add_control(1, Context::new(Rc::new(()))).unwrap();
+    first.bind_text(Property::new("CHANGED".to_string()));
+    // The second control has no editor, so its value binding is refused.
+    second.bind_value(Property::new("x".to_string()));
+    let revision = form.runtime().visual_revision();
+    for _ in 0..2 {
+        let error = form.sync().unwrap_err();
+        assert!(error.contains("no editable value"), "{error}");
+        assert_eq!(form.runtime().control_label(0), "orig");
+        assert_eq!(form.runtime().visual_revision(), revision);
+    }
+}

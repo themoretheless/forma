@@ -85,6 +85,7 @@ impl Form {
     /// Pushes binding values and the disabled state of every resolved control into the runtime.
     pub(super) fn push_bindings_to_runtime(&mut self) -> Result<(), String> {
         let sync_instances = self.sync_instances();
+        self.check_binding_writes(&sync_instances)?;
         for (control, index) in &sync_instances {
             if control.context_changed.get() {
                 self.runtime.cancel_binding_interaction(*index);
@@ -112,6 +113,37 @@ impl Form {
                 }
             }
             self.runtime.set_binding_disabled(*index, disabled)?;
+        }
+        Ok(())
+    }
+
+    /// Refuses the whole push when any of its writes would be refused, before the first one is
+    /// applied: otherwise earlier controls would keep their new values while the sync fails, and
+    /// every later sync would fail the same way and apply them again.
+    fn check_binding_writes(&self, instances: &[(Rc<ControlState>, usize)]) -> Result<(), String> {
+        use crate::runtime::BindingWrite;
+        for (control, index) in instances {
+            for (target, binding) in control.bindings.borrow().iter() {
+                // The same writes `push_bindings_to_runtime` makes below.
+                let Binding::String(field, _) = binding.as_ref() else {
+                    continue;
+                };
+                let kind = match (self.document.is_some(), *target) {
+                    (false, Target::Value) if field.0.dirty.get() => BindingWrite::Value,
+                    (false, _) if field.0.dirty.get() => BindingWrite::Text,
+                    (true, Target::Value) if field.0.reset.get() => BindingWrite::Value,
+                    _ => continue,
+                };
+                if let Some(error) = self.runtime.binding_write_error(*index, kind) {
+                    return Err(error);
+                }
+            }
+            if let Some(error) = self
+                .runtime
+                .binding_write_error(*index, BindingWrite::Disabled)
+            {
+                return Err(error);
+            }
         }
         Ok(())
     }
