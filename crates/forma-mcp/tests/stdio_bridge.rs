@@ -180,13 +180,20 @@ struct McpProcess {
 
 impl McpProcess {
     fn spawn(bridge_path: &std::path::Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_forma-mcp"))
+        Self::spawn_with(bridge_path, &[], &[])
+    }
+
+    fn spawn_with(bridge_path: &std::path::Path, args: &[&str], envs: &[(&str, &str)]) -> Self {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_forma-mcp"));
+        cmd.args(args)
             .env("FORMA_MCP_BRIDGE", bridge_path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        for (key, value) in envs {
+            cmd.env(key, value);
+        }
+        let mut child = cmd.spawn().unwrap();
         let stdin = child.stdin.take().unwrap();
         let stdout = BufReader::new(child.stdout.take().unwrap());
         Self {
@@ -249,6 +256,12 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
     let init = proc.recv();
     assert_eq!(init["id"], 1);
     assert_eq!(init["result"]["serverInfo"]["name"], "forma");
+    assert!(
+        init["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("Code Mode")
+    );
 
     proc.send(&json!({
         "jsonrpc": "2.0",
@@ -263,16 +276,72 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
     assert_eq!(ping["id"], 2);
     assert_eq!(ping["result"], json!({}));
 
-    // 2. tools/list (57 unified tools) and resources/list + resources/read (all 3 resources).
+    // 2. tools/list defaults to Code Mode (2 meta-tools: search + execute) and resources/list + resources/read (all 3 resources).
     proc.send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
     let tools_resp = proc.recv();
     let tools = tools_resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 57);
+    assert_eq!(tools.len(), 2);
+    let tool_names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(tool_names, vec!["search", "execute"]);
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert!(tool["annotations"]["readOnlyHint"].is_boolean());
         assert!(tool["annotations"]["destructiveHint"].is_boolean());
     }
+
+    // 2b. Code Mode search discovers all 57 tools and filters cleanly.
+    proc.send(&json!({
+        "jsonrpc": "2.0",
+        "id": 301,
+        "method": "tools/call",
+        "params": {
+            "name": "search",
+            "arguments": { "limit": 100, "includeSchema": false }
+        }
+    }));
+    let search_all = proc.recv();
+    assert_eq!(search_all["result"]["isError"], false);
+    let search_payload: Value =
+        serde_json::from_str(search_all["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(search_payload["totalCatalog"], 57);
+    assert_eq!(search_payload["returned"], 57);
+
+    // 2c. Code Mode execute chains Studio bridge + embedded runtime + resource + ops in one call.
+    proc.send(&json!({
+        "jsonrpc": "2.0",
+        "id": 302,
+        "method": "tools/call",
+        "params": {
+            "name": "execute",
+            "arguments": {
+                "includeTrace": true,
+                "steps": [
+                    { "tool": "ide_status", "as": "ide" },
+                    { "tool": "file_read", "args": { "path": "ui/CodeMode.ui" }, "as": "file" },
+                    { "tool": "ui_click", "args": { "key": "second" }, "as": "clicked" },
+                    { "resource": "forma://ui/status", "as": "res_status" },
+                    { "op": "replace", "input": "$file.content", "from": "hi", "to": "code-mode", "as": "edited" },
+                    { "assert": { "path": "$clicked.clicksAfter", "eq": 1 } }
+                ],
+                "return": {
+                    "ideOk": "$ide.ok",
+                    "edited": "$edited",
+                    "controlCount": "$res_status.controlCount"
+                }
+            }
+        }
+    }));
+    let exec_resp = proc.recv();
+    assert_eq!(exec_resp["result"]["isError"], false);
+    let exec_payload: Value =
+        serde_json::from_str(exec_resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(exec_payload["result"]["ideOk"], true);
+    assert_eq!(
+        exec_payload["result"]["edited"],
+        "component Demo { Text { text: \"code-mode\" } }"
+    );
+    assert_eq!(exec_payload["result"]["controlCount"], 2);
+    assert_eq!(exec_payload["trace"].as_array().unwrap().len(), 6);
 
     proc.send(&json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/list" }));
     let res_list = proc.recv();
@@ -324,7 +393,8 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
     let parsed_tool: Value =
         serde_json::from_str(read_resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(parsed_tool["path"], "ui/Demo.ui");
-    assert_eq!(mock.recorded.lock().unwrap().len(), 1);
+    let count_after_file_read = mock.recorded.lock().unwrap().len();
+    assert!(count_after_file_read >= 3);
 
     proc.send(&json!({
         "jsonrpc": "2.0",
@@ -334,7 +404,7 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
     }));
     let invalid_args = proc.recv();
     assert_eq!(invalid_args["result"]["isError"], true);
-    assert_eq!(mock.recorded.lock().unwrap().len(), 1);
+    assert_eq!(mock.recorded.lock().unwrap().len(), count_after_file_read);
 
     proc.send(&json!({
         "jsonrpc": "2.0",
@@ -408,7 +478,7 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
             "ui_render_snapshot" => {
                 assert!(parsed["opaqueOrTranslucentPixels"].as_u64().unwrap() > 100);
             }
-            "ui_events" => assert_eq!(parsed["events"].as_array().unwrap().len(), 1),
+            "ui_events" => assert_eq!(parsed["events"].as_array().unwrap().len(), 2),
             _ => unreachable!(),
         }
     }
@@ -443,4 +513,123 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
 
     let status = proc.finish();
     assert!(status.success());
+}
+
+#[test]
+fn stdio_server_legacy_tools_mode_lists_all_57_tools() {
+    let dir = TempDir::new("forma-mcp-legacy");
+    let bridge_path = dir.0.join("bridge.json");
+
+    for (args, envs) in [
+        (&["--legacy-tools"][..], &[][..]),
+        (&[][..], &[("FORMA_MCP_MODE", "tools")][..]),
+    ] {
+        let mut proc = McpProcess::spawn_with(&bridge_path, args, envs);
+        proc.send(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": { "protocolVersion": "2025-06-18", "capabilities": {} }
+        }));
+        let init = proc.recv();
+        assert!(init["result"].get("instructions").is_none());
+
+        proc.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
+        let list = proc.recv();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 57);
+        assert!(proc.finish().success());
+    }
+}
+
+#[test]
+fn forma_cli_and_opencli_work_end_to_end() {
+    let dir = TempDir::new("forma-cli-e2e");
+    let bridge_path = dir.0.join("bridge.json");
+    let return_503 = Arc::new(AtomicBool::new(false));
+    let mock = MockBridge::start("cli-token-456", Arc::clone(&return_503));
+    std::fs::write(
+        &bridge_path,
+        format!(
+            r#"{{"url":"http://127.0.0.1:{}/__forma_mcp","token":"cli-token-456"}}"#,
+            mock.addr.port()
+        ),
+    )
+    .unwrap();
+
+    let opencli_path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/opencli.json");
+    let check_out = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
+        .arg("opencli")
+        .arg("--check")
+        .arg(&opencli_path)
+        .output()
+        .unwrap();
+    assert!(
+        check_out.status.success(),
+        "forma-cli opencli --check failed: {}",
+        String::from_utf8_lossy(&check_out.stderr)
+    );
+
+    let mcp_opencli = Command::new(env!("CARGO_BIN_EXE_forma-mcp"))
+        .arg("--opencli")
+        .output()
+        .unwrap();
+    assert!(mcp_opencli.status.success());
+    let spec: Value = serde_json::from_slice(&mcp_opencli.stdout).unwrap();
+    assert_eq!(spec["opencli"], "0.1");
+    assert_eq!(spec["commands"].as_array().unwrap().len(), 62);
+
+    let ui_status = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
+        .args(["ui-status", "--compact"])
+        .output()
+        .unwrap();
+    assert!(ui_status.status.success());
+    let ui_json: Value = serde_json::from_slice(&ui_status.stdout).unwrap();
+    assert_eq!(ui_json["controlCount"], 2);
+
+    let file_read = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
+        .arg("--bridge")
+        .arg(&bridge_path)
+        .args(["file-read", "--path", "ui/Cli.ui"])
+        .output()
+        .unwrap();
+    assert!(file_read.status.success());
+    let file_json: Value = serde_json::from_slice(&file_read.stdout).unwrap();
+    assert_eq!(file_json["path"], "ui/Cli.ui");
+
+    let search = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
+        .args([
+            "search",
+            "--query",
+            "state",
+            "--domain",
+            "design",
+            "--no-schema",
+        ])
+        .output()
+        .unwrap();
+    assert!(search.status.success());
+    let search_json: Value = serde_json::from_slice(&search.stdout).unwrap();
+    assert!(search_json["returned"].as_u64().unwrap() >= 5);
+
+    let execute = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
+        .arg("--bridge")
+        .arg(&bridge_path)
+        .args([
+            "execute",
+            "--compact",
+            "--json",
+            r#"{"steps":[{"tool":"file_read","args":{"path":"ui/Pipe.ui"},"as":"f"},{"tool":"ui_click","args":{"key":"first"},"as":"c"}],"return":{"path":"$f.path","clicks":"$c.clicksAfter"}}"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        execute.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&execute.stderr)
+    );
+    let exec_json: Value = serde_json::from_slice(&execute.stdout).unwrap();
+    assert_eq!(exec_json["result"]["path"], "ui/Pipe.ui");
+    assert_eq!(exec_json["result"]["clicks"], 1);
 }

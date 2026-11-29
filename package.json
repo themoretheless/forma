@@ -17,6 +17,8 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:svet": "npm --prefix packages/svet run build",
     "test:svet": "npm --prefix packages/svet test",
+    "cli": "cargo run --quiet --locked --manifest-path crates/forma-mcp/Cargo.toml --bin forma-cli --",
+    "opencli": "cargo run --quiet --locked --manifest-path crates/forma-mcp/Cargo.toml --bin forma-cli -- opencli",
     "tokenizer": "node scripts/tokenizer.mjs",
     "version:check": "node scripts/versions.mjs check",
     "version:set": "node scripts/versions.mjs set",

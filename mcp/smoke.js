@@ -21,8 +21,19 @@ async function call(name, args = {}) {
 }
 try {
   const tools = await client.listTools();
-  // Compare with the shared protocol registry instead of a number that goes stale with every new tool.
-  assert.deepEqual(tools.tools.map(tool => tool.name).sort(), [...ALL_MCP_TOOL_NAMES].sort());
+  const listedNames = tools.tools.map(tool => tool.name).sort();
+  if (process.env.FORMA_MCP_MODE === 'tools') {
+    assert.deepEqual(listedNames, [...ALL_MCP_TOOL_NAMES].sort());
+  } else {
+    assert.deepEqual(listedNames, ['execute', 'search']);
+    const catalog = await call('search', { limit: 100, includeSchema: false });
+    assert.deepEqual(catalog.tools.map(tool => tool.name).sort(), [...ALL_MCP_TOOL_NAMES].sort());
+    const pipe = await call('execute', {
+      steps: [{ tool: 'ui_status', as: 's' }],
+      return: { controlCount: '$s.controlCount' },
+    });
+    assert.ok(pipe.result.controlCount >= 1);
+  }
   const uiStatus = await call('ui_status');
   assert.ok(uiStatus.controlCount >= 1);
   const clicked = await call('ui_click', { key: uiStatus.controls[0].key });
@@ -56,7 +67,7 @@ try {
   const spacing = await call('component_spacing');
   assert.equal(spacing.type, tree.nodes[0].type);
   console.log(
-    `PASS: ${ALL_MCP_TOOL_NAMES.length} MCP tools, runtime UI + live IDE reads/writes, stale-write guard, component selection and spacing, debugger configuration, resources.`,
+    `PASS: ${ALL_MCP_TOOL_NAMES.length} MCP tools (${process.env.FORMA_MCP_MODE === 'tools' ? 'legacy tools mode' : 'Code Mode'}), runtime UI + live IDE reads/writes, stale-write guard, component selection and spacing, debugger configuration, resources.`,
   );
 } finally {
   await client.close();

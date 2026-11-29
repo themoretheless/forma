@@ -1,0 +1,4026 @@
+{
+  "opencli": "0.1",
+  "info": {
+    "title": "Forma CLI",
+    "summary": "Unified OpenCLI and MCP command-line interface for Forma Studio and embedded Forma Runtime",
+    "description": "Exposes all 57 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
+    "version": "0.1.0",
+    "license": {
+      "name": "MIT OR Apache-2.0",
+      "identifier": "MIT OR Apache-2.0"
+    }
+  },
+  "conventions": {
+    "groupOptions": false,
+    "optionArgumentSeparator": " "
+  },
+  "options": [
+    {
+      "name": "--bridge",
+      "description": "Path to the Forma Studio .forma/bridge.json descriptor (defaults to FORMA_MCP_BRIDGE or workspace lookup)",
+      "recursive": true,
+      "arguments": [
+        {
+          "name": "path",
+          "arity": {
+            "minimum": 1,
+            "maximum": 1
+          },
+          "description": "Filesystem path to bridge.json"
+        }
+      ]
+    },
+    {
+      "name": "--source",
+      "description": "Path to a .ui scene file to load into the embedded Runtime",
+      "recursive": true,
+      "arguments": [
+        {
+          "name": "path",
+          "arity": {
+            "minimum": 1,
+            "maximum": 1
+          },
+          "description": "Filesystem path to .ui scene file"
+        }
+      ]
+    },
+    {
+      "name": "--template",
+      "description": "Path to a component template .ui file for the embedded Runtime",
+      "recursive": true,
+      "arguments": [
+        {
+          "name": "path",
+          "arity": {
+            "minimum": 1,
+            "maximum": 1
+          },
+          "description": "Filesystem path to component template .ui file"
+        }
+      ]
+    },
+    {
+      "name": "--backend",
+      "aliases": [
+        "-b"
+      ],
+      "description": "Initial embedded Runtime backend",
+      "recursive": true,
+      "arguments": [
+        {
+          "name": "backend",
+          "arity": {
+            "minimum": 1,
+            "maximum": 1
+          },
+          "acceptedValues": [
+            "egui",
+            "svet",
+            "ask"
+          ],
+          "description": "UI backend identifier"
+        }
+      ]
+    },
+    {
+      "name": "--platform",
+      "aliases": [
+        "-p"
+      ],
+      "description": "Initial embedded Runtime target platform",
+      "recursive": true,
+      "arguments": [
+        {
+          "name": "platform",
+          "arity": {
+            "minimum": 1,
+            "maximum": 1
+          },
+          "acceptedValues": [
+            "desktop",
+            "ios",
+            "android"
+          ],
+          "description": "Target platform identifier"
+        }
+      ]
+    },
+    {
+      "name": "--compact",
+      "description": "Emit single-line compact JSON output instead of pretty-printed JSON",
+      "recursive": true,
+      "arguments": [
+        {
+          "name": "enabled",
+          "arity": {
+            "minimum": 0,
+            "maximum": 1
+          },
+          "acceptedValues": [
+            "true",
+            "false"
+          ],
+          "description": "Optional boolean flag"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "opencli",
+      "description": "Print, write, or verify the OpenCLI 0.1 specification document for forma-cli",
+      "options": [
+        {
+          "name": "--output",
+          "aliases": [
+            "-o"
+          ],
+          "description": "Write the generated OpenCLI document to a file path",
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "Destination JSON file path"
+            }
+          ]
+        },
+        {
+          "name": "--check",
+          "description": "Verify an existing OpenCLI file matches the generated document (exits non-zero on drift)",
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "OpenCLI JSON file path to verify"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "builtin",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "description": "List available Forma Studio and embedded Runtime commands",
+      "options": [
+        {
+          "name": "--domain",
+          "description": "Filter by tool domain",
+          "arguments": [
+            {
+              "name": "domain",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "project",
+                "design",
+                "runtime",
+                "ui"
+              ],
+              "description": "Domain name"
+            }
+          ]
+        },
+        {
+          "name": "--target",
+          "description": "Filter by execution target",
+          "arguments": [
+            {
+              "name": "target",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "studio",
+                "embedded"
+              ],
+              "description": "Target name"
+            }
+          ]
+        },
+        {
+          "name": "--read-only",
+          "aliases": [
+            "--readOnly"
+          ],
+          "description": "Filter by read-only tools",
+          "arguments": [
+            {
+              "name": "readOnly",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "Optional boolean value"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "builtin",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "search",
+      "description": "Search Forma tools and schemas using the Code Mode catalog index",
+      "options": [
+        {
+          "name": "--query",
+          "description": "Case-insensitive search keywords across tool name, description, domain, target, and parameters",
+          "arguments": [
+            {
+              "name": "query",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--name",
+          "description": "Filter by exact tool name",
+          "arguments": [
+            {
+              "name": "name",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--names",
+          "description": "Comma-separated list of exact tool names (may be repeated)",
+          "arguments": [
+            {
+              "name": "names",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string[]"
+            }
+          ]
+        },
+        {
+          "name": "--domain",
+          "description": "Filter by domain",
+          "arguments": [
+            {
+              "name": "domain",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "project",
+                "design",
+                "runtime",
+                "ui"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--target",
+          "description": "Filter by execution target",
+          "arguments": [
+            {
+              "name": "target",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "studio",
+                "embedded"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--read-only",
+          "aliases": [
+            "--readOnly"
+          ],
+          "description": "Filter by read-only hint",
+          "arguments": [
+            {
+              "name": "readOnly",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--no-schema",
+          "description": "Omit full inputSchema from matched results"
+        },
+        {
+          "name": "--limit",
+          "description": "Maximum number of matches to return",
+          "arguments": [
+            {
+              "name": "limit",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer >= 1"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "builtin",
+          "value": true
+        },
+        {
+          "name": "codeMode",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "execute",
+      "description": "Execute a structured Code Mode pipeline JSON payload from --json or stdin",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "builtin",
+          "value": true
+        },
+        {
+          "name": "codeMode",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "description": "Start the Forma MCP stdio JSON-RPC 2.0 server (Code Mode by default)",
+      "options": [
+        {
+          "name": "--code-mode",
+          "description": "Expose Code Mode meta-tools (search and execute) on tools/list (default)"
+        },
+        {
+          "name": "--legacy-tools",
+          "aliases": [
+            "--all-tools"
+          ],
+          "description": "Expose all 57 individual Studio and Runtime tools directly on tools/list"
+        }
+      ],
+      "metadata": [
+        {
+          "name": "builtin",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "app_run",
+      "aliases": [
+        "app-run"
+      ],
+      "description": "Launch current UI: typed forms open a native window with the live Rust ViewModel (builds project Rust: refused until a person trusts the project in Studio); Runtime projects use vector or legacy WebView preview",
+      "options": [
+        {
+          "name": "--backend",
+          "description": "backend (enum)",
+          "arguments": [
+            {
+              "name": "backend",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "egui",
+                "svet",
+                "ask"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--platform",
+          "description": "platform (enum)",
+          "arguments": [
+            {
+              "name": "platform",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "desktop",
+                "ios",
+                "android"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "app_stop",
+      "aliases": [
+        "app-stop"
+      ],
+      "description": "Close the running native application",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "rust_run",
+      "aliases": [
+        "rust-run"
+      ],
+      "description": "Compile and execute current virtual Cargo project locally, offline. Runs user Rust code, so it is refused until a person trusts the project in Studio; inspect events_read for completion.",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "rust_stop",
+      "aliases": [
+        "rust-stop"
+      ],
+      "description": "Stop active Cargo run",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ide_status",
+      "aliases": [
+        "ide-status"
+      ],
+      "description": "Read active file, preview, diagnostics, selection and debugger status",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "project_read",
+      "aliases": [
+        "project-read"
+      ],
+      "description": "Read the full current virtual project (also serves as export)",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "project_export_native",
+      "aliases": [
+        "project-export-native"
+      ],
+      "description": "Generate standalone native Rust crate scaffold (Cargo.toml, src/main.rs, and .ui files) for the current project",
+      "options": [
+        {
+          "name": "--crate-name",
+          "aliases": [
+            "--crateName"
+          ],
+          "description": "crateName (string)",
+          "arguments": [
+            {
+              "name": "crateName",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--forma-dependency-path",
+          "aliases": [
+            "--formaDependencyPath"
+          ],
+          "description": "formaDependencyPath (string)",
+          "arguments": [
+            {
+              "name": "formaDependencyPath",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "file_read",
+      "aliases": [
+        "file-read"
+      ],
+      "description": "Read one project file",
+      "options": [
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "file_write",
+      "aliases": [
+        "file-write"
+      ],
+      "description": "Create/update a virtual project file. expectedContent prevents overwriting concurrent edits; omit only to create.",
+      "options": [
+        {
+          "name": "--content",
+          "description": "content (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "content",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "file_open",
+      "aliases": [
+        "file-open"
+      ],
+      "description": "Open a file in the editor",
+      "options": [
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "editor_fold",
+      "aliases": [
+        "editor-fold"
+      ],
+      "description": "Collapse/expand a block at one-based line; omit line for all blocks in active file",
+      "options": [
+        {
+          "name": "--collapsed",
+          "description": "collapsed (boolean)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "collapsed",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--line",
+          "description": "line (positiveInt)",
+          "arguments": [
+            {
+              "name": "line",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "positiveInt"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "project_replace",
+      "aliases": [
+        "project-replace"
+      ],
+      "description": "Replace project using a previously read full project as concurrency guard",
+      "options": [
+        {
+          "name": "--expected-files",
+          "aliases": [
+            "--expectedFiles"
+          ],
+          "description": "expectedFiles (object)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedFiles",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "object"
+            }
+          ]
+        },
+        {
+          "name": "--files",
+          "description": "files (object)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "files",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "object"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "preview_open",
+      "aliases": [
+        "preview-open"
+      ],
+      "description": "Set a component as preview entry",
+      "options": [
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "preview_renderer",
+      "aliases": [
+        "preview-renderer"
+      ],
+      "description": "Select HTML compatibility preview or native-shared Rust/WASM vector primitives",
+      "options": [
+        {
+          "name": "--renderer",
+          "description": "renderer (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "renderer",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "html",
+                "vector"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "vector_status",
+      "aliases": [
+        "vector-status"
+      ],
+      "description": "Read loaded vector source, template, actual CPU/WebGPU backend, geometry uploads, frame counters and fallback reason",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "preview_scenario",
+      "aliases": [
+        "preview-scenario"
+      ],
+      "description": "Choose an existing design state by name; null shows the base values of the design file",
+      "options": [
+        {
+          "name": "--name",
+          "description": "name (string | null)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "name",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string | null"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "design_states_read",
+      "aliases": [
+        "design-states-read"
+      ],
+      "description": "Read the design file the states panel authors: the base block and every state, each entry with its type, key and the markup text of its values",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "design_state_create",
+      "aliases": [
+        "design-state-create"
+      ],
+      "description": "Add an empty design state block. Returns the file text to use as expectedContent next.",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--name",
+          "description": "name (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "name",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "design_state_rename",
+      "aliases": [
+        "design-state-rename"
+      ],
+      "description": "Rename a design state block",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--name",
+          "description": "name (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "name",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--new-name",
+          "aliases": [
+            "--newName"
+          ],
+          "description": "newName (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "newName",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "design_state_delete",
+      "aliases": [
+        "design-state-delete"
+      ],
+      "description": "Delete a design state block together with its overrides",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--name",
+          "description": "name (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "name",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "design_state_property",
+      "aliases": [
+        "design-state-property"
+      ],
+      "description": "Override one property of one control in a state (state null means the base block), creating that entry when the block does not patch the key yet. Value is markup text as the file spells it: \"Текст\", 240, true, #e8edf7.",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--key",
+          "description": "key (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "key",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--property",
+          "description": "property (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "property",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--state",
+          "description": "state (string | null)",
+          "arguments": [
+            {
+              "name": "state",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string | null"
+            }
+          ]
+        },
+        {
+          "name": "--type",
+          "description": "type (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "type",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--value",
+          "description": "value (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "value",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "preview_mode",
+      "aliases": [
+        "preview-mode"
+      ],
+      "description": "Select design or interaction mode",
+      "options": [
+        {
+          "name": "--mode",
+          "description": "mode (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "mode",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "design",
+                "interact"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "preview_viewport",
+      "aliases": [
+        "preview-viewport"
+      ],
+      "description": "Choose desktop/mobile and dark/light surface",
+      "options": [
+        {
+          "name": "--device",
+          "description": "device (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "device",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "desktop",
+                "mobile"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--theme",
+          "description": "theme (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "theme",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "dark",
+                "light"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_tree",
+      "aliases": [
+        "component-tree"
+      ],
+      "description": "Read compiled nodes with source offsets and properties",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "designer_tree",
+      "aliases": [
+        "designer-tree"
+      ],
+      "description": "Read the visible designer control-tree panel, source paths, offsets and selection",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "designer_tree_view",
+      "aliases": [
+        "designer-tree-view"
+      ],
+      "description": "Show/hide the control-tree panel or switch between preview hierarchy and active-file structure",
+      "options": [
+        {
+          "name": "--scope",
+          "description": "scope (enum)",
+          "arguments": [
+            {
+              "name": "scope",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "designer",
+                "file"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--visible",
+          "description": "visible (boolean)",
+          "arguments": [
+            {
+              "name": "visible",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "designer_tree_select",
+      "aliases": [
+        "designer-tree-select"
+      ],
+      "description": "Select a source control from designer_tree by id; opens its file without selecting text",
+      "options": [
+        {
+          "name": "--id",
+          "description": "id (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "id",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "designer_tree_fold",
+      "aliases": [
+        "designer-tree-fold"
+      ],
+      "description": "Collapse/expand a visible node from designer_tree",
+      "options": [
+        {
+          "name": "--collapsed",
+          "description": "collapsed (boolean)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "collapsed",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--id",
+          "description": "id (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "id",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_spacing",
+      "aliases": [
+        "component-spacing"
+      ],
+      "description": "Read declared and computed margin/padding of selected design component",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_select",
+      "aliases": [
+        "component-select"
+      ],
+      "description": "Select a component by its source start offset or stableId from component_tree",
+      "options": [
+        {
+          "name": "--stable-id",
+          "aliases": [
+            "--stableId"
+          ],
+          "description": "stableId (string)",
+          "arguments": [
+            {
+              "name": "stableId",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--start",
+          "description": "start (nonnegativeInt)",
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "nonnegativeInt"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_property",
+      "aliases": [
+        "component-property"
+      ],
+      "description": "Set a simple existing literal property; rejects stale source and expression replacement",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--property",
+          "description": "property (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "property",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--stable-id",
+          "aliases": [
+            "--stableId"
+          ],
+          "description": "stableId (string)",
+          "arguments": [
+            {
+              "name": "stableId",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--start",
+          "description": "start (integer)",
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--value",
+          "description": "value (string | number | boolean | null)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "value",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string | number | boolean | null"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_controls",
+      "aliases": [
+        "component-controls"
+      ],
+      "description": "List the controls the palette can insert, each with the markup it inserts",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_insert",
+      "aliases": [
+        "component-insert"
+      ],
+      "description": "Insert one control next to a node from component_tree; side is the slot: inside (a container), after (a sibling) or auto (follow the selection). Returns the node start the preview selected and the file text for the next expectedContent, with changed telling whether the file moved.",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--markup",
+          "description": "markup (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "markup",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--side",
+          "description": "side (enum)",
+          "arguments": [
+            {
+              "name": "side",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "inside",
+                "after",
+                "auto"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--start",
+          "description": "start (integer)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_move",
+      "aliases": [
+        "component-move"
+      ],
+      "description": "Move one control to another slot of the same parent, as the tree drag does. Reports changed:false with the unchanged text when the node already holds that slot.",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--side",
+          "description": "side (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "side",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "before",
+                "after"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--start",
+          "description": "start (integer)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--target",
+          "description": "target (integer)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "target",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_delete",
+      "aliases": [
+        "component-delete"
+      ],
+      "description": "Remove one control from its container, as the Delete key does in the designer; the container keeps the selection",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--start",
+          "description": "start (integer)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_duplicate",
+      "aliases": [
+        "component-duplicate"
+      ],
+      "description": "Copy one control into the slot after it, as the designer duplicates it. A copied key is renamed; the copy keeps its coordinates, so set x/y on it to separate the two.",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--start",
+          "description": "start (integer)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "state_read",
+      "aliases": [
+        "state-read"
+      ],
+      "description": "Read current preview state",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "state_set",
+      "aliases": [
+        "state-set"
+      ],
+      "description": "Update existing top-level preview state fields",
+      "options": [
+        {
+          "name": "--values",
+          "description": "values (object)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "values",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "object"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "event_dispatch",
+      "aliases": [
+        "event-dispatch"
+      ],
+      "description": "Dispatch a declared clicked event on a component; observes debugger pause",
+      "options": [
+        {
+          "name": "--start",
+          "description": "start (integer)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "start",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "debug_break",
+      "aliases": [
+        "debug-break"
+      ],
+      "description": "Enable/disable pause before UI events",
+      "options": [
+        {
+          "name": "--enabled",
+          "description": "enabled (boolean)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "enabled",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "debug_continue",
+      "aliases": [
+        "debug-continue"
+      ],
+      "description": "Continue the pending UI event (not a Rust debugger)",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "debug_reset",
+      "aliases": [
+        "debug-reset"
+      ],
+      "description": "Restore the preview state and clear pause",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "events_read",
+      "aliases": [
+        "events-read"
+      ],
+      "description": "Read event log",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "events_clear",
+      "aliases": [
+        "events-clear"
+      ],
+      "description": "Clear UI event log",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "diagnostics_read",
+      "aliases": [
+        "diagnostics-read"
+      ],
+      "description": "Read current compilation diagnostics",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "runtime"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_status",
+      "aliases": [
+        "ui-status"
+      ],
+      "description": "Read current Forma UI runtime status: active backend (egui/svet), platform (desktop/ios/android), viewport dimensions, controls, and click counts",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_controls",
+      "aliases": [
+        "ui-controls"
+      ],
+      "description": "List all controls in the active .ui scene with their keys, labels, actions, bounds, and click counts",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_accessibility_tree",
+      "aliases": [
+        "ui-accessibility-tree"
+      ],
+      "description": "Read the semantic AccessKit-compatible accessibility tree of the active .ui scene",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_click",
+      "aliases": [
+        "ui-click"
+      ],
+      "description": "Activate/click a button in the .ui scene by its key (e.g. 'first' or 'second'), label, or zero-based index",
+      "options": [
+        {
+          "name": "--key",
+          "description": "Control key (e.g. 'first', 'second') or label",
+          "arguments": [
+            {
+              "name": "key",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--index",
+          "description": "Zero-based control index",
+          "arguments": [
+            {
+              "name": "index",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_pointer",
+      "aliases": [
+        "ui-pointer"
+      ],
+      "description": "Send a pointer or touch event (move, down, up, cancel, click) at logical coordinates (x, y)",
+      "options": [
+        {
+          "name": "--x",
+          "description": "x (number)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "x",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "number"
+            }
+          ]
+        },
+        {
+          "name": "--y",
+          "description": "y (number)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "y",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "number"
+            }
+          ]
+        },
+        {
+          "name": "--kind",
+          "description": "kind (enum)",
+          "arguments": [
+            {
+              "name": "kind",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "move",
+                "down",
+                "up",
+                "cancel",
+                "click"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_set_backend",
+      "aliases": [
+        "ui-set-backend"
+      ],
+      "description": "Switch the UI execution backend between 'egui' (Immediate-Mode), 'svet' (Reactive GPU/UMA), or 'ask'",
+      "options": [
+        {
+          "name": "--backend",
+          "description": "backend (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "backend",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "egui",
+                "svet",
+                "ask"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_set_platform",
+      "aliases": [
+        "ui-set-platform"
+      ],
+      "description": "Switch the target platform between 'desktop', 'ios', and 'android'",
+      "options": [
+        {
+          "name": "--platform",
+          "description": "platform (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "platform",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "desktop",
+                "ios",
+                "android"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_source_read",
+      "aliases": [
+        "ui-source-read"
+      ],
+      "description": "Read the active .ui markup and component template",
+      "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_source_write",
+      "aliases": [
+        "ui-source-write"
+      ],
+      "description": "Hot-reload new .ui markup into the Forma Runtime",
+      "options": [
+        {
+          "name": "--source",
+          "description": ".ui markup source",
+          "required": true,
+          "arguments": [
+            {
+              "name": "source",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--template",
+          "description": "Optional component template .ui source",
+          "arguments": [
+            {
+              "name": "template",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_render_snapshot",
+      "aliases": [
+        "ui-render-snapshot"
+      ],
+      "description": "Render the current .ui scene to an RGBA pixel buffer and return dimensions, coverage, and deterministic FNV-1a checksum",
+      "options": [
+        {
+          "name": "--width",
+          "description": "width (integer)",
+          "arguments": [
+            {
+              "name": "width",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--height",
+          "description": "height (integer)",
+          "arguments": [
+            {
+              "name": "height",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "integer"
+            }
+          ]
+        },
+        {
+          "name": "--scale",
+          "description": "scale (number)",
+          "arguments": [
+            {
+              "name": "scale",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "number"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "ui_events",
+      "aliases": [
+        "ui-events"
+      ],
+      "description": "Read recorded UI interaction events (button clicks, backend/platform switches)",
+      "options": [
+        {
+          "name": "--clear",
+          "description": "clear (boolean)",
+          "arguments": [
+            {
+              "name": "clear",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "app_launch",
+      "aliases": [
+        "app-launch"
+      ],
+      "description": "Spawn a native window (desktop/ios) or launch the APK in the Android Emulator with the chosen backend (egui/svet)",
+      "options": [
+        {
+          "name": "--backend",
+          "description": "backend (enum)",
+          "arguments": [
+            {
+              "name": "backend",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "egui",
+                "svet",
+                "ask"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--platform",
+          "description": "platform (enum)",
+          "arguments": [
+            {
+              "name": "platform",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "desktop",
+                "ios",
+                "android"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "ui"
+        },
+        {
+          "name": "target",
+          "value": "embedded"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    }
+  ],
+  "exitCodes": [
+    {
+      "code": 0,
+      "description": "Success"
+    },
+    {
+      "code": 1,
+      "description": "Execution or Studio bridge error"
+    },
+    {
+      "code": 2,
+      "description": "Invalid CLI arguments or unknown command"
+    }
+  ],
+  "examples": [
+    "forma-cli ui_status",
+    "forma-cli ui-click --key first",
+    "forma-cli file-read --path ui/Demo.ui",
+    "forma-cli search --query state --domain design",
+    "forma-cli execute --json '{\"steps\":[{\"tool\":\"ui_status\"}]}'",
+    "forma-cli opencli --check protocol/opencli.json"
+  ]
+}

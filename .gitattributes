@@ -8,3 +8,4 @@ crates/forma/assets/bold/*.UFL.txt -text
 *.wgsl text eol=lf
 src/services/shaders/generated/** text eol=lf
 crates/raster-core/src/generated_layouts.rs text eol=lf
+protocol/opencli.json text eol=lf

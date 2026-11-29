@@ -166,3 +166,14 @@ test('a written file drops the selection, reopens the active file, saves and rec
   assert.equal(result.selected, null);
   assert.deepEqual(studio.calls, [['open', 'ui/Demo.ui'], ['persist'], ['compile', true]]);
 });
+
+test('opencli.json exposes OpenCLI 0.1 metadata for every Studio and Runtime command', () => {
+  const opencli = JSON.parse(read('protocol/opencli.json'));
+  assert.equal(opencli.opencli, '0.1');
+  assert.ok(opencli.info?.title);
+  assert.ok(Array.isArray(opencli.commands));
+  const names = opencli.commands.map(cmd => cmd.name);
+  for (const required of ['opencli', 'list', 'search', 'execute', 'mcp', ...ALL_MCP_TOOL_NAMES]) {
+    assert.ok(names.includes(required), `missing OpenCLI command ${required}`);
+  }
+});

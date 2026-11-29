@@ -4,8 +4,17 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.96"
 publish = false
+default-run = "forma-mcp"
 description = "Model Context Protocol stdio server bridging MCP hosts to Forma Studio and Forma Runtime"
 license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "forma-mcp"
+path = "src/main.rs"
+
+[[bin]]
+name = "forma-cli"
+path = "src/bin/forma_cli.rs"
 
 [lints.rust]
 unsafe_code = "deny"

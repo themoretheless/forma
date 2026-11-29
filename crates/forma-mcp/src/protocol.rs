@@ -7,10 +7,23 @@ use std::sync::OnceLock;
 #[serde(rename_all = "camelCase")]
 pub struct Tool {
     pub name: String,
+    #[serde(default)]
+    pub domain: String,
     pub description: String,
     pub schema: BTreeMap<String, Field>,
     pub read_only: bool,
     #[serde(default)]
+    pub destructive: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogEntry {
+    pub name: String,
+    pub domain: String,
+    pub target: &'static str,
+    pub description: String,
+    pub input_schema: Value,
+    pub read_only: bool,
     pub destructive: bool,
 }
 
@@ -47,6 +60,149 @@ pub fn all_tool_definitions() -> Vec<Value> {
     let mut definitions = tool_definitions();
     definitions.extend(forma::mcp::runtime_tool_definitions());
     definitions
+}
+
+pub fn all_catalog_entries() -> &'static [CatalogEntry] {
+    static CATALOG: OnceLock<Vec<CatalogEntry>> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        let mut entries = Vec::with_capacity(tools().len() + forma::mcp::RUNTIME_TOOL_NAMES.len());
+        for tool in tools() {
+            entries.push(CatalogEntry {
+                name: tool.name.clone(),
+                domain: tool.domain.clone(),
+                target: "studio",
+                description: tool.description.clone(),
+                input_schema: input_schema(tool),
+                read_only: tool.read_only,
+                destructive: tool.destructive,
+            });
+        }
+        for def in forma::mcp::runtime_tool_definitions() {
+            let name = def["name"].as_str().unwrap_or_default().to_owned();
+            let description = def["description"].as_str().unwrap_or_default().to_owned();
+            let input_schema = def.get("inputSchema").cloned().unwrap_or_else(|| {
+                json!({
+                    "type": "object",
+                    "properties": {}
+                })
+            });
+            let read_only = def["annotations"]["readOnlyHint"]
+                .as_bool()
+                .unwrap_or(false);
+            let destructive = def["annotations"]["destructiveHint"]
+                .as_bool()
+                .unwrap_or(false);
+            entries.push(CatalogEntry {
+                name,
+                domain: "ui".to_owned(),
+                target: "embedded",
+                description,
+                input_schema,
+                read_only,
+                destructive,
+            });
+        }
+        entries
+    })
+}
+
+pub fn find_catalog_entry(name: &str) -> Option<&'static CatalogEntry> {
+    all_catalog_entries()
+        .iter()
+        .find(|entry| entry.name == name)
+}
+
+pub fn required_arguments(entry: &CatalogEntry) -> Vec<String> {
+    entry
+        .input_schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn code_mode_tool_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "search",
+            "description": "Search Forma Studio (bridge) and embedded Runtime tools and inspect their JSON input schemas on demand before calling execute.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Case-insensitive whitespace-tokenized filter across tool name, description, domain, target, and parameter names" },
+                    "name": { "type": "string", "description": "Filter by exact tool name" },
+                    "names": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Filter by exact list of tool names"
+                    },
+                    "domain": {
+                        "type": "string",
+                        "enum": ["project", "design", "runtime", "ui"],
+                        "description": "Filter by domain"
+                    },
+                    "target": {
+                        "type": "string",
+                        "enum": ["studio", "embedded"],
+                        "description": "Filter by execution target: studio (IDE bridge) or embedded (offline Forma Runtime)"
+                    },
+                    "readOnly": { "type": "boolean", "description": "Filter by readOnly annotation" },
+                    "includeSchema": { "type": "boolean", "description": "Include full inputSchema in each match (default true)" },
+                    "limit": { "type": "integer", "minimum": 1, "description": "Maximum number of results to return (default 20, or unlimited when name/names is given)" }
+                },
+                "additionalProperties": false
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "openWorldHint": false
+            }
+        }),
+        json!({
+            "name": "execute",
+            "description": "Execute a structured multi-step Forma tool pipeline in a single round-trip with $var / ${var} references, resource reads, data ops (get, len, keys, values, pick, omit, filter, find, map, slice, merge, replace, parse_json, stringify_json), if/for_each/assert control flow.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 64,
+                        "items": { "type": "object" },
+                        "description": "Ordered list of pipeline steps ({tool,args,as}, {resource,as}, {set,value}, {op,input,...,as}, {if,then,else,as}, {for_each,steps,item,index,as}, {assert,message})"
+                    },
+                    "vars": {
+                        "type": "object",
+                        "description": "Initial pipeline variables available as $<name>"
+                    },
+                    "return": {
+                        "description": "Optional template/reference to return instead of the last step result"
+                    },
+                    "stopOnError": {
+                        "type": "boolean",
+                        "description": "Stop immediately when a step fails (default true). When false, failed steps yield {ok:false,error}"
+                    },
+                    "includeTrace": {
+                        "type": "boolean",
+                        "description": "Include per-step execution trace in output (default false)"
+                    }
+                },
+                "required": ["steps"],
+                "additionalProperties": false
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
+            }
+        }),
+    ]
 }
 
 fn tool_definition(tool: &Tool) -> Value {
@@ -263,5 +419,37 @@ mod tests {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
         assert_eq!(names.len(), 57);
+    }
+
+    #[test]
+    fn catalog_entries_cover_all_57_tools_with_targets_and_domains() {
+        let entries = all_catalog_entries();
+        assert_eq!(entries.len(), 57);
+        let studio_count = entries.iter().filter(|e| e.target == "studio").count();
+        let embedded_count = entries.iter().filter(|e| e.target == "embedded").count();
+        assert_eq!(studio_count, 45);
+        assert_eq!(embedded_count, 12);
+        for entry in entries {
+            assert!(
+                matches!(
+                    entry.domain.as_str(),
+                    "project" | "design" | "runtime" | "ui"
+                ),
+                "unexpected domain {} on {}",
+                entry.domain,
+                entry.name
+            );
+        }
+        assert!(find_catalog_entry("file_read").is_some());
+        assert!(find_catalog_entry("ui_status").is_some());
+        assert_eq!(
+            required_arguments(find_catalog_entry("file_read").unwrap()),
+            vec!["path".to_owned()]
+        );
+
+        let cm = code_mode_tool_definitions();
+        assert_eq!(cm.len(), 2);
+        assert_eq!(cm[0]["name"], "search");
+        assert_eq!(cm[1]["name"], "execute");
     }
 }

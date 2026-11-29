@@ -290,8 +290,37 @@ test('forma-mcp binary works end-to-end over stdio with the official MCP SDK and
     await client.ping();
 
     const listed = await client.listTools();
-    assert.equal(listed.tools.length, ALL_MCP_TOOL_NAMES.length);
-    assert.deepEqual(listed.tools.map(tool => tool.name).sort(), [...ALL_MCP_TOOL_NAMES].sort());
+    assert.deepEqual(listed.tools.map(tool => tool.name).sort(), ['execute', 'search']);
+
+    const catalog = await client.callTool({
+      name: 'search',
+      arguments: { limit: 100, includeSchema: false },
+    });
+    assert.equal(Boolean(catalog.isError), false);
+    const catalogJson = JSON.parse(catalog.content[0].text);
+    assert.deepEqual(
+      catalogJson.tools.map(tool => tool.name).sort(),
+      [...ALL_MCP_TOOL_NAMES].sort(),
+    );
+
+    const pipeline = await client.callTool({
+      name: 'execute',
+      arguments: {
+        steps: [
+          { tool: 'ui_status', as: 'status' },
+          { tool: 'ui_click', args: { key: 'second' }, as: 'clicked' },
+        ],
+        return: {
+          controls: '$status.controlCount',
+          clicksAfter: '$clicked.clicksAfter',
+        },
+      },
+    });
+    assert.equal(Boolean(pipeline.isError), false);
+    assert.deepEqual(JSON.parse(pipeline.content[0].text).result, {
+      controls: 2,
+      clicksAfter: 1,
+    });
 
     const resource = await client.readResource({ uri: 'forma://language' });
     assert.match(resource.contents[0].text, /Forma/);
@@ -339,6 +368,33 @@ test('forma-mcp binary works end-to-end over stdio with the official MCP SDK and
       active: 'ui/App.ui',
       command: 'ide_status',
     });
+
+    // Legacy tools mode exposes all 57 tools directly when FORMA_MCP_MODE=tools.
+    const legacyClient = new Client({ name: 'forma-sdk-legacy-test', version: '1.0.0' });
+    try {
+      await legacyClient.connect(
+        new StdioClientTransport({
+          command: 'cargo',
+          args: [
+            'run',
+            '--quiet',
+            '--locked',
+            '--manifest-path',
+            join(repoRoot, 'crates/forma-mcp/Cargo.toml'),
+          ],
+          cwd: repoRoot,
+          env: { ...process.env, FORMA_MCP_BRIDGE: descriptorPath, FORMA_MCP_MODE: 'tools' },
+        }),
+      );
+      const legacyTools = await legacyClient.listTools();
+      assert.equal(legacyTools.tools.length, ALL_MCP_TOOL_NAMES.length);
+      assert.deepEqual(
+        legacyTools.tools.map(tool => tool.name).sort(),
+        [...ALL_MCP_TOOL_NAMES].sort(),
+      );
+    } finally {
+      await legacyClient.close().catch(() => {});
+    }
   } finally {
     await client.close().catch(() => {});
     httpServer.closeAllConnections?.();
