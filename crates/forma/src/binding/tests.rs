@@ -475,3 +475,53 @@ fn a_refused_binding_write_leaves_every_control_as_it_was() {
         assert_eq!(form.runtime().visual_revision(), revision);
     }
 }
+
+#[test]
+fn a_refused_binding_write_after_a_document_rebuild_keeps_the_old_scene() {
+    struct Vm {
+        text: Property<String>,
+        off: Property<bool>,
+    }
+    let files = std::collections::BTreeMap::from([
+        (
+            "Tap.ui".to_owned(),
+            "component Tap { width: 80; height: 30; value: ''; disabled: false; Rectangle { background: #202020; \
+             PointerArea { clicked -> events.clicked(); } } }"
+                .to_owned(),
+        ),
+        (
+            "App.ui".to_owned(),
+            "component App { state title: String = 'a'; Column { width: 260; height: 80; \
+             Tap { key: 'first'; } Tap { key: 'second'; } } }"
+                .to_owned(),
+        ),
+    ]);
+    let document =
+        crate::form_document::Document::from_ui_files(&files, "App.ui", &Default::default())
+            .unwrap();
+    let mut form = Form::from_document(document).unwrap();
+    form.sync().unwrap();
+    assert!(!form.runtime().control_disabled(0));
+    let vm = Rc::new(Vm {
+        text: Property::new("x".into()),
+        off: Property::new(true),
+    });
+    // The first Tap (node 1) is disabled by its binding; the second (node 2) gets a text value
+    // although it has no editor, so that write is refused.
+    form.bind_node(0, 1);
+    form.bind_node(1, 2);
+    form.add_control(0, Context::new(vm.clone()))
+        .unwrap()
+        .bind_disabled_path(|vm: &Vm| vm.off.clone());
+    form.add_control(1, Context::new(vm.clone()))
+        .unwrap()
+        .bind_value_path(|vm: &Vm| vm.text.clone(), true);
+    for _ in 0..2 {
+        let error = form.sync().unwrap_err();
+        assert!(error.contains("no editable value"), "{error}");
+        assert!(
+            !form.runtime().control_disabled(0),
+            "the old scene stays: nothing of the refused sync is applied"
+        );
+    }
+}

@@ -54,6 +54,18 @@ impl Form {
                 return Err(error);
             }
         };
+        // The binding writes that follow must not fail on the new scene after it replaced the
+        // old one: check them against it first, so a refusal leaves the form as it was.
+        let instances = self.instances_in(&ir.controls);
+        if let Err(error) = Self::check_binding_writes_on(&next, true, &instances) {
+            if let Some(document) = &mut self.document {
+                document.program.states = saved_states;
+            }
+            return Err(error);
+        }
+        let Some(document) = &mut self.document else {
+            return Ok(());
+        };
         next.preserve_binding_interaction(&self.runtime);
         document.base_disabled = (0..next.control_count())
             .map(|i| next.control_disabled(i))
@@ -121,6 +133,14 @@ impl Form {
     /// applied: otherwise earlier controls would keep their new values while the sync fails, and
     /// every later sync would fail the same way and apply them again.
     fn check_binding_writes(&self, instances: &[(Rc<ControlState>, usize)]) -> Result<(), String> {
+        Self::check_binding_writes_on(&self.runtime, self.document.is_some(), instances)
+    }
+
+    fn check_binding_writes_on(
+        runtime: &Runtime,
+        document: bool,
+        instances: &[(Rc<ControlState>, usize)],
+    ) -> Result<(), String> {
         use crate::runtime::BindingWrite;
         for (control, index) in instances {
             for (target, binding) in control.bindings.borrow().iter() {
@@ -128,20 +148,17 @@ impl Form {
                 let Binding::String(field, _) = binding.as_ref() else {
                     continue;
                 };
-                let kind = match (self.document.is_some(), *target) {
+                let kind = match (document, *target) {
                     (false, Target::Value) if field.0.dirty.get() => BindingWrite::Value,
                     (false, _) if field.0.dirty.get() => BindingWrite::Text,
                     (true, Target::Value) if field.0.reset.get() => BindingWrite::Value,
                     _ => continue,
                 };
-                if let Some(error) = self.runtime.binding_write_error(*index, kind) {
+                if let Some(error) = runtime.binding_write_error(*index, kind) {
                     return Err(error);
                 }
             }
-            if let Some(error) = self
-                .runtime
-                .binding_write_error(*index, BindingWrite::Disabled)
-            {
+            if let Some(error) = runtime.binding_write_error(*index, BindingWrite::Disabled) {
                 return Err(error);
             }
         }
@@ -171,8 +188,22 @@ impl Form {
 
     pub(super) fn sync_instances(&self) -> Vec<(Rc<ControlState>, usize)> {
         if let Some(document) = &self.document {
-            document
-                .scene
+            self.instances_in(&document.scene)
+        } else {
+            self.controls.iter().map(|c| (c.clone(), c.index)).collect()
+        }
+    }
+
+    /// The controls of this form and their indices in a document's rendered `scene`.
+    fn instances_in(
+        &self,
+        scene: &[crate::form_document::SceneControl],
+    ) -> Vec<(Rc<ControlState>, usize)> {
+        let Some(document) = &self.document else {
+            return Vec::new();
+        };
+        {
+            scene
                 .iter()
                 .enumerate()
                 .filter_map(|(index, item)| {
@@ -185,8 +216,6 @@ impl Form {
                     Some((control.clone(), index))
                 })
                 .collect()
-        } else {
-            self.controls.iter().map(|c| (c.clone(), c.index)).collect()
         }
     }
 }
