@@ -283,7 +283,7 @@ export async function mountStudioShell(root) {
   }
   function draw(time) {
     frame = 0;
-    const dt = Math.min(50, lastTime ? time - lastTime : 16);
+    const dt = lastTime ? Math.min(50, Math.max(0, time - lastTime)) : 0;
     lastTime = time;
     const started = performance.now();
     if (proximityDirty) {
@@ -355,12 +355,13 @@ export async function mountStudioShell(root) {
             el.dataset.formaComponent = spec.type;
           } else if (item) painter.discard(item.paint);
           rec.model = next;
+          rec.wasAnimating = false;
           rec.signature = signature;
           next.set_reduced_motion(motion.matches);
           updateReveal(next, rec.bounds, el);
         }
         const model = rec.model;
-        model.tick(dt);
+        if (rec.wasAnimating && dt > 0) model.tick(dt);
         const rawScale = Math.min(
           8,
           Math.max(1, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1)),
@@ -381,7 +382,9 @@ export async function mountStudioShell(root) {
           rec.paintKey = paintKey;
           rec.paintedSignature = signature;
         }
-        if (model.is_animating()) dirty.add(el);
+        const animating = model.is_animating();
+        rec.wasAnimating = animating;
+        if (animating) dirty.add(el);
       } catch (error) {
         fail(el, rec, error);
       }
@@ -389,6 +392,7 @@ export async function mountStudioShell(root) {
     batch.clear();
     spare = batch;
     if (dirty.size) frame = requestAnimationFrame(draw);
+    else lastTime = 0;
   }
   // Both observers report every new control once with what it already is; only a change is news.
   const resize = scope.resize(entries => {
@@ -568,8 +572,28 @@ export async function mountStudioShell(root) {
     const el = owner(e.target);
     if (el && !el.contains(e.relatedTarget)) {
       const model = records.get(el)?.model;
-      model?.pointer(-1000, -1000, 3);
-      if (model) updateReveal(model, el.getBoundingClientRect(), el);
+      if (model) {
+        const bounds = el.getBoundingClientRect();
+        if (e.relatedTarget && e.pointerType !== 'touch' && !(e.buttons & 1)) {
+          let x = e.clientX - bounds.left,
+            y = e.clientY - bounds.top;
+          if (x >= 0 && x <= bounds.width && y >= 0 && y <= bounds.height) {
+            const dLeft = x,
+              dRight = bounds.width - x,
+              dTop = y,
+              dBottom = bounds.height - y;
+            const edge = Math.min(dLeft, dRight, dTop, dBottom);
+            if (edge === dLeft) x = -1;
+            else if (edge === dRight) x = bounds.width + 1;
+            else if (edge === dTop) y = -1;
+            else y = bounds.height + 1;
+          }
+          model.pointer(x, y, 0);
+        } else {
+          model.pointer(-1000, -1000, 3);
+          updateReveal(model, bounds, el);
+        }
+      }
       request(el);
     }
   });

@@ -42,6 +42,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
         self.gpu_attempted = self.gpu.is_some();
         self.retry_at = None;
         self.animation_at = None;
+        self.was_animating = false;
         let (w, h) = self.shell.select_backend(backend, &self.config);
         if let Some(extension) = self.extension() {
             extension.backend_selected(backend);
@@ -53,10 +54,21 @@ impl<A: NativeApp + 'static> NativeHost<A> {
         }
     }
 
+    pub(super) fn frame_delta_ms(&mut self, now: Instant) -> f32 {
+        let delta_ms = if self.was_animating {
+            (now.saturating_duration_since(self.last_frame).as_secs_f32() * 1000.).min(100.)
+        } else {
+            0.
+        };
+        self.last_frame = now;
+        delta_ms
+    }
+
     pub(super) fn draw(&mut self) -> Result<(), String> {
         // Input events may request redraws during a surface timeout. Honor the
         // deadline here as well as in about_to_wait, before updating/acquiring.
         if self.occluded {
+            self.was_animating = false;
             return Ok(());
         }
         if let Some(deadline) = self.retry_at {
@@ -73,21 +85,21 @@ impl<A: NativeApp + 'static> NativeHost<A> {
             .ok_or_else(|| "Native window is not initialized".to_owned())?;
         let size = window.inner_size();
         let now = Instant::now();
-        let delta_ms = (now - self.last_frame).as_secs_f32() * 1000.;
-        self.last_frame = now;
+        let delta_ms = self.frame_delta_ms(now);
         let mut animating = false;
         if let Some(chooser) = &mut self.shell.chooser {
-            chooser.tick(delta_ms.min(100.));
+            chooser.tick(delta_ms);
             animating = chooser.is_animating();
         } else {
             self.app.update(&mut |runtime| {
-                runtime.tick(delta_ms.min(100.));
+                runtime.tick(delta_ms);
             })?;
         }
 
         let (Some(width), Some(height)) =
             (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
         else {
+            self.was_animating = false;
             return Ok(());
         };
         let (gpu_allowed, continuous) = self.extension().map_or((true, false), |extension| {
@@ -133,12 +145,14 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                         self.retry_at = None;
                         self.gpu_health_at =
                             Some(Instant::now() + std::time::Duration::from_millis(16));
+                        self.was_animating = animating;
                         if animating || continuous {
                             window.request_redraw();
                         }
                         return Ok(());
                     }
                     Ok(crate::native_gpu::Presentation::Retry) => {
+                        self.was_animating = false;
                         self.retry_at = Some(Instant::now() + std::time::Duration::from_millis(16));
                         return Ok(());
                     }
@@ -146,6 +160,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                         crate::native_gpu::Presentation::Occluded
                         | crate::native_gpu::Presentation::ZeroSize,
                     ) => {
+                        self.was_animating = false;
                         self.retry_at = None;
                         return Ok(());
                     }
@@ -185,6 +200,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
             self.app.on_frame_presented(NativeRenderer::Cpu)?;
         }
 
+        self.was_animating = animating;
         if continuous {
             // A frame rate measurement presents as fast as the surface accepts frames.
             window.request_redraw();

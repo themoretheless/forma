@@ -77,17 +77,26 @@ export interface SpringSignal extends ReadonlySignal<number> {
 
 const activeAnimatedSprings = new Set<(dt: number) => boolean>();
 let sharedSpringRafId: number | null = null;
+let lastSpringTime: number | null = null;
 
 function scheduleSharedSpringTick(): void {
   if (sharedSpringRafId !== null) return;
   if (typeof requestAnimationFrame !== 'function') return;
-  sharedSpringRafId = requestAnimationFrame(() => {
+  sharedSpringRafId = requestAnimationFrame((now?: number) => {
     sharedSpringRafId = null;
-    if (activeAnimatedSprings.size === 0) return;
+    if (activeAnimatedSprings.size === 0) {
+      lastSpringTime = null;
+      return;
+    }
+    const dt =
+      typeof now === 'number' && lastSpringTime !== null
+        ? Math.min(0.05, Math.max(0.001, (now - lastSpringTime) / 1000))
+        : 1 / 60;
+    lastSpringTime = typeof now === 'number' ? now : null;
     // Update all active springs in a SINGLE atomic WASM batch per frame!
     batch(() => {
       for (const tickSpring of Array.from(activeAnimatedSprings)) {
-        const settled = tickSpring(1 / 60);
+        const settled = tickSpring(dt);
         if (settled) {
           activeAnimatedSprings.delete(tickSpring);
         }
@@ -95,6 +104,8 @@ function scheduleSharedSpringTick(): void {
     });
     if (activeAnimatedSprings.size > 0) {
       scheduleSharedSpringTick();
+    } else {
+      lastSpringTime = null;
     }
   });
 }

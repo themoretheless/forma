@@ -108,16 +108,64 @@ pub(super) fn call(name: &str, arguments: &[Value]) -> Result<Value, String> {
             } else {
                 0.5
             };
-            let lerp =
-                |c1: u8, c2: u8| -> u8 { (c1 as f64 * (1. - w) + c2 as f64 * w).round() as u8 };
+            let (a1f, a2f) = (a1 as f64, a2 as f64);
+            let a = a1f * (1. - w) + a2f * w;
+            let (r, g, b, alpha) = if a <= 0.5 {
+                (0, 0, 0, 0)
+            } else {
+                let f1 = (a1f / 255.) * (1. - w);
+                let f2 = (a2f / 255.) * w;
+                let inv = 255. / a;
+                let ch = |c1: u8, c2: u8| -> u8 {
+                    ((c1 as f64 * f1 + c2 as f64 * f2) * inv)
+                        .round()
+                        .clamp(0., 255.) as u8
+                };
+                (
+                    ch(r1, r2),
+                    ch(g1, g2),
+                    ch(b1, b2),
+                    a.round().clamp(0., 255.) as u8,
+                )
+            };
             Ok(format_hex_color(
-                lerp(r1, r2),
-                lerp(g1, g2),
-                lerp(b1, b2),
-                lerp(a1, a2),
+                r,
+                g,
+                b,
+                alpha,
                 matches!(arguments[0], Value::Expr(_)) || matches!(arguments[1], Value::Expr(_)),
             ))
         }
         _ => Err(unknown(name)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mix_uses_premultiplied_alpha_without_darkening_transparent_black() {
+        let mixed = call(
+            "mix",
+            &[
+                Value::Text("#00000000".into()),
+                Value::Text("#EEE9DF".into()),
+                Value::Number(0.5),
+            ],
+        )
+        .unwrap();
+        assert_eq!(mixed, Value::Text("#eee9df80".into()));
+
+        let opaque = call(
+            "mix",
+            &[
+                Value::Text("#FF0000".into()),
+                Value::Text("#0000FF".into()),
+                Value::Number(0.5),
+            ],
+        )
+        .unwrap();
+        assert_eq!(opaque, Value::Text("#800080".into()));
     }
 }

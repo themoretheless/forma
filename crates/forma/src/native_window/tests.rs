@@ -44,6 +44,7 @@ fn touch_scroll_does_not_activate_the_pressed_control_on_release() {
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension: no_extension,
         };
         let device = winit::event::DeviceId::dummy();
@@ -137,6 +138,7 @@ fn secondary_touches_cannot_steal_or_end_the_primary_gesture() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     let device = winit::event::DeviceId::dummy();
@@ -230,6 +232,7 @@ fn activation_focus_does_not_overwrite_new_pointer_selection() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     host.focus_changed(false).unwrap();
@@ -314,6 +317,7 @@ fn window_refocus_restores_stable_editor_key_after_reorder() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     host.focus_changed(false).unwrap();
@@ -384,6 +388,7 @@ fn accessibility_mutations_cancel_same_editor_ime_but_refusals_preserve_it() {
                     blurred_editor: None,
                     clicks: Default::default(),
                     last_frame: Instant::now(),
+                    was_animating: false,
                     extension: no_extension,
                 };
                 host.preedit_ime("未確定").unwrap();
@@ -497,6 +502,7 @@ fn cancelled_composition_rejects_late_commits_until_a_new_preedit() {
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension: no_extension,
         };
         host.preedit_ime("未確定").unwrap();
@@ -599,6 +605,7 @@ fn empty_preedit_preserves_commit_address_across_runtime_replacement() {
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension: no_extension,
         };
         let clean = host.app.pixels(640, 360, 1.);
@@ -675,6 +682,7 @@ fn ime_commit_checks_editor_owner_at_dispatch() {
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension: no_extension,
         };
         if replacement {
@@ -871,6 +879,7 @@ fn composition_reconciles_replacement_after_input_callback() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     host.focus_sensitive_input(&mut |_| {}).unwrap();
@@ -964,6 +973,7 @@ fn composition_retires_when_callback_replaces_editor_at_same_index() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     host.focus_sensitive_input(&mut |runtime| {
@@ -1061,6 +1071,7 @@ fn window_refocus_rejects_retired_or_ineligible_editor_keys() {
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension: no_extension,
         };
         host.focus_changed(false).unwrap();
@@ -1134,6 +1145,7 @@ fn pointer_focus_switch_retires_composition_but_hover_preserves_it() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     host.focus_sensitive_input(&mut |runtime| runtime.pointer(x, y, 0))
@@ -1220,6 +1232,7 @@ fn tab_and_escape_end_composition_without_committing_pending_text() {
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension: no_extension,
         };
         for (pressed, repeat) in [(false, false), (true, true)] {
@@ -1316,6 +1329,7 @@ fn focus_loss_clears_composition_and_modifiers_without_committing_preedit() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     host.focus_changed(false).unwrap();
@@ -1382,6 +1396,7 @@ fn surface_backoff_and_occlusion_block_acquisition_until_ready() {
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     };
     let deadline = Instant::now() + std::time::Duration::from_secs(30);
@@ -1634,6 +1649,7 @@ pub(super) fn windowless_host<A: NativeApp + 'static>(
         blurred_editor: None,
         clicks: Default::default(),
         last_frame: Instant::now(),
+        was_animating: false,
         extension: no_extension,
     }
 }
@@ -2452,4 +2468,22 @@ fn the_chooser_is_rebuilt_for_a_screen_it_does_not_fill_and_keeps_its_focus() {
     let kept = host.shell.chooser.as_ref().unwrap();
     assert_eq!((kept.width(), kept.height()), (393., 852.));
     assert_eq!(kept.visual_revision(), revision);
+}
+
+#[test]
+fn idle_frame_starts_animation_at_zero_delta_instead_of_jumping() {
+    let mut host = windowless_host(two_buttons(), NativeWindowConfig::application("dt"));
+    let past = Instant::now() - std::time::Duration::from_secs(2);
+    host.last_frame = past;
+    host.was_animating = false;
+    assert_eq!(host.frame_delta_ms(Instant::now()), 0.0);
+
+    host.last_frame = Instant::now() - std::time::Duration::from_millis(20);
+    host.was_animating = true;
+    let dt = host.frame_delta_ms(Instant::now());
+    assert!((15.0..=100.0).contains(&dt), "unexpected active dt: {dt}");
+
+    host.last_frame = Instant::now() - std::time::Duration::from_secs(2);
+    host.was_animating = true;
+    assert_eq!(host.frame_delta_ms(Instant::now()), 100.0);
 }

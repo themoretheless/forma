@@ -188,7 +188,7 @@ impl State {
             self.duration = if self.reduced_motion {
                 0.
             } else {
-                spec.duration_ms
+                spec.duration_ms * (target - self.progress).abs()
             };
             if self.duration == 0. {
                 self.progress = target;
@@ -236,9 +236,19 @@ impl State {
         let Some(pointer) = self.pointer else {
             return Paint::default();
         };
-        let radius = spec.radius + (spec.active_radius - spec.radius) * self.progress;
-        let stop = spec.stop + (spec.active_stop - spec.stop) * self.progress;
-        let reach = radius * stop;
+        let idle_reach = spec.radius * spec.stop;
+        let active_reach = spec.active_radius * spec.active_stop;
+        let reach = if self.progress <= 0. {
+            idle_reach
+        } else if self.progress >= 1. {
+            active_reach
+        } else if idle_reach > 0. && active_reach > 0. {
+            let inv_idle = 1. / idle_reach;
+            let inv_active = 1. / active_reach;
+            1. / (inv_idle + (inv_active - inv_idle) * self.progress)
+        } else {
+            idle_reach + (active_reach - idle_reach) * self.progress
+        };
         let nearest = [
             pointer[0].clamp(bounds[0], bounds[0] + bounds[2]),
             pointer[1].clamp(bounds[1], bounds[1] + bounds[3]),

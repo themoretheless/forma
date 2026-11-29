@@ -61,6 +61,7 @@ struct AuxiliaryWindow {
     gpu: Option<GpuWindow>,
     surface_size: Option<(u32, u32)>,
     scene: AuxiliaryScene,
+    last_frame: Option<Instant>,
 }
 
 /// The secondary windows of one event loop, by window id.
@@ -112,6 +113,7 @@ impl AuxiliaryWindows {
                 gpu,
                 surface_size: None,
                 scene,
+                last_frame: None,
             },
         );
         println!("F10: открыто вторичное нативное окно (Multi-Window popup)");
@@ -140,7 +142,11 @@ impl AuxiliaryWindows {
                 .handle_primary_button(state == ElementState::Pressed),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => true,
             WindowEvent::RedrawRequested => {
-                aux.scene.runtime.tick(16.0);
+                let now = Instant::now();
+                let dt = aux.last_frame.map_or(0., |prev| {
+                    (now.saturating_duration_since(prev).as_secs_f32() * 1000.).min(100.)
+                });
+                aux.scene.runtime.tick(dt);
                 let size = aux.window.inner_size();
                 if let (Some(w), Some(h)) =
                     (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
@@ -163,7 +169,9 @@ impl AuxiliaryWindows {
                         }
                     }
                 }
-                false
+                let animating = aux.scene.runtime.is_animating();
+                aux.last_frame = animating.then_some(now);
+                animating
             }
             _ => false,
         };

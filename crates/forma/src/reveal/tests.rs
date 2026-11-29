@@ -31,6 +31,41 @@ fn proximity_expands_reverses_and_obeys_reduced_motion() {
     assert!(state.paint(&spec, bounds, false, true).full);
     assert_eq!(state.paint(&spec, bounds, true, true), Paint::default());
 }
+
+#[test]
+fn harmonic_reach_smooths_opacity_and_retargeting_scales_duration() {
+    let spec = Reveal::default();
+    let bounds = [20., 20., 200., 40.];
+    let mut state = State::default();
+
+    state.pointer(Some([30., 40.]), bounds, &spec);
+    let alpha_at = |s: &State| {
+        let p = s.paint(&spec, bounds, false, false);
+        (1. - 60. / p.reach).clamp(0., 1.)
+    };
+    let a0 = alpha_at(&state);
+    state.tick(140.);
+    let a_mid = alpha_at(&state);
+    let mid_progress = state.progress;
+    state.tick(140.);
+    let a1 = alpha_at(&state);
+    let expected_mid = a0 + (a1 - a0) * mid_progress;
+    assert!(
+        (a_mid - expected_mid).abs() < 1e-5,
+        "opacity should track progress linearly: a0={a0}, a_mid={a_mid}, expected={expected_mid}, a1={a1}"
+    );
+
+    let mut quick_leave = State::default();
+    quick_leave.pointer(Some([30., 40.]), bounds, &spec);
+    quick_leave.tick(50.);
+    let partial_progress = quick_leave.progress;
+    assert!(partial_progress > 0. && partial_progress < 1.);
+    quick_leave.pointer(Some([10., 40.]), bounds, &spec);
+    let expected_ms = spec.duration_ms * partial_progress;
+    assert!(expected_ms < 140., "partial progress={partial_progress}");
+    assert!(!quick_leave.tick(expected_ms + 1.));
+    assert_eq!(quick_leave.paint(&spec, bounds, false, false).reach, 72.);
+}
 #[test]
 fn pointer_motion_repaints_the_border_without_rebuilding_cached_text() {
     let source = "component Demo { Frame { width:260; height:100; padding:20; background:#00000000; Button { width:200; height:40; text:'Cached'; } } }";

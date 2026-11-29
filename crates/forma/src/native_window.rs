@@ -187,6 +187,7 @@ struct NativeHost<A: NativeApp + 'static> {
     blurred_editor: Option<(String, Option<String>)>,
     clicks: ClickTracker,
     last_frame: Instant,
+    was_animating: bool,
     extension: Extension<A>,
 }
 
@@ -607,6 +608,7 @@ fn run_host<A: NativeApp + 'static>(
             blurred_editor: None,
             clicks: Default::default(),
             last_frame: Instant::now(),
+            was_animating: false,
             extension,
         })
         .map_err(|e| e.to_string())
