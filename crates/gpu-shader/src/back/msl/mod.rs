@@ -16,6 +16,7 @@ mod entry;
 mod expressions;
 mod statements;
 mod types;
+mod unsupported;
 
 use builtins::*;
 pub use constants::*;
@@ -156,6 +157,9 @@ pub enum Error {
     },
     /// `arrayLength` is asked of something that is not a runtime-sized array in a bound buffer.
     UnresolvedArrayLength { argument: String },
+    /// A construct this writer would translate into MSL that compiles but computes something
+    /// else, refused instead.
+    Unsupported { construct: String, place: String },
 }
 
 impl std::fmt::Display for Error {
@@ -172,6 +176,9 @@ impl std::fmt::Display for Error {
                 f,
                 "arrayLength(&{argument}): `{argument}` is not a runtime-sized array in a bound buffer"
             ),
+            Self::Unsupported { construct, place } => {
+                write!(f, "{place}: {construct} is not supported by the MSL writer")
+            }
         }
     }
 }
@@ -184,6 +191,7 @@ pub fn write_string(
     _options: &Options,
     pipeline_options: &PipelineOptions,
 ) -> Result<(String, BindingMap), Error> {
+    unsupported::reject_unsupported(module)?;
     let mut out = String::with_capacity(module.raw_source.len() + 2048);
     out.push_str("#include <metal_stdlib>\n#include <simd/simd.h>\nusing namespace metal;\n\n");
     out.push_str(MSL_PRELUDE);

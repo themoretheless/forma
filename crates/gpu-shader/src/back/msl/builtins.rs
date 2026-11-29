@@ -95,6 +95,15 @@ const WRAPPED_BUILTINS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// Built-in names the writer maps to a different Metal call: a user function with one of these
+/// names would be called through the built-in instead.
+pub(super) fn shadows_builtin(name: &str) -> bool {
+    matches!(name, "vec2" | "vec3" | "vec4")
+        || lookup(CONSTRUCTORS, name).is_some()
+        || lookup(RENAMED_BUILTINS, name).is_some()
+        || WRAPPED_BUILTINS.iter().any(|entry| entry.0 == name)
+}
+
 fn lookup<'a>(table: &'a [(&str, &str)], name: &str) -> Option<&'a str> {
     table
         .iter()
