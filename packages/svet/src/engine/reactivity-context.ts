@@ -209,7 +209,12 @@ export const reactiveDomains = (domainHost[Symbol.for('svet.reactivity.domains.v
   cacheRetirements: [],
 });
 
-export const ownerRuntimeState = { teardownDepth: 0 };
+export const ownerRuntimeState: {
+  teardownDepth: number;
+  /** While a disposing owner's cleanups run: the owner that is current for them, which is the
+   * caller of `dispose` and not the owner being disposed. `undefined` outside cleanups. */
+  cleanupAmbient: OwnerScope | null | undefined;
+} = { teardownDepth: 0, cleanupAmbient: undefined };
 export const retiringOwnerScopes = new WeakSet<OwnerScope>();
 export const rootDisposerCells = (reactiveDomains.rootDisposerCells ??= new WeakMap<
   OwnerScope,

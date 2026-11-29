@@ -17,6 +17,7 @@ import {
   leaveObservationContext,
   MAX_EFFECT_ITERATIONS,
   type OwnerScope,
+  ownerRuntimeState,
   reactiveDomains,
   ReactiveCycleError,
   ReactiveStabilizationError,
@@ -960,6 +961,12 @@ export function effect(
     }
     throw error;
   }
+  // Created by a cleanup of an owner that is being disposed: it ran once and goes with that owner.
+  if (
+    ownerRuntimeState.cleanupAmbient !== undefined &&
+    parentOwner === ownerRuntimeState.cleanupAmbient
+  )
+    handle.dispose();
   return handle;
 }
 

@@ -258,3 +258,42 @@ it('effect rerun retires descendant execution before cleanup visits later siblin
   secondary.dispose();
   expect(getGraphTelemetry().nodes).toBe(0);
 });
+
+it('an effect created by a cleanup of a disposing owner goes with that owner', () => {
+  const source = signal(0);
+  const seen: number[] = [];
+  let dispose!: () => void;
+  createRoot(disposeRoot => {
+    dispose = disposeRoot;
+    onCleanup(() => {
+      effect(() => {
+        seen.push(source());
+      });
+    });
+  });
+  dispose();
+  source.set(1);
+  expect(seen).toEqual([0]);
+});
+
+it('a root a cleanup creates on purpose keeps its effects', () => {
+  const source = signal(0);
+  const seen: number[] = [];
+  let dispose!: () => void;
+  let disposeInner!: () => void;
+  createRoot(disposeRoot => {
+    dispose = disposeRoot;
+    onCleanup(() => {
+      createRoot(disposeDetached => {
+        disposeInner = disposeDetached;
+        effect(() => {
+          seen.push(source());
+        });
+      });
+    });
+  });
+  dispose();
+  source.set(1);
+  expect(seen).toEqual([0, 1]);
+  disposeInner();
+});

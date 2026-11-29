@@ -108,11 +108,27 @@ export function runUntrackedInCore<T>(core: SvetWasmExports, fn: () => T): T {
 
 function finishOwnerScope(current: OwnerScope): void {
   current.children?.clear();
-  for (let i = current.disposables.length - 1; i >= 0; i--) {
+  if (current.disposables.length > 0) {
+    // An effect a cleanup creates would attach to the caller of `dispose`, not to the owner
+    // being disposed, and outlive it; `effect` reads this to dispose such an effect at once.
+    const outer = ownerRuntimeState.cleanupAmbient;
+    let ambient: OwnerScope | null = null;
     try {
-      current.disposables[i]!();
+      ambient = getCurrentOwner();
     } catch {
-      /* Continue teardown after cleanup failure. */
+      /* No reactive core is current here: nothing a cleanup creates could attach to one. */
+    }
+    ownerRuntimeState.cleanupAmbient = ambient;
+    try {
+      for (let i = current.disposables.length - 1; i >= 0; i--) {
+        try {
+          current.disposables[i]!();
+        } catch {
+          /* Continue teardown after cleanup failure. */
+        }
+      }
+    } finally {
+      ownerRuntimeState.cleanupAmbient = outer;
     }
   }
   current.disposables.length = 0;
