@@ -7,7 +7,7 @@
 // studio: {anchor, log, showEvents, compiled, files, designReferences, setDesignData, compile,
 //          setError, persist, ideCommand, showNativeInspection}
 // env:    browser services, injectable so the request lifecycle is testable without a browser.
-import { createProjectTrust } from '../app/project-trust.js';
+import { createProjectTrust } from '../shared/project-trust.js';
 
 export function mountDevBridge(hot, studio, env = globalThis) {
   const { document, confirm, crypto, setTimeout, clearTimeout } = env;

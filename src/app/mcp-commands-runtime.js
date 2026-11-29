@@ -1,6 +1,6 @@
 // @ts-check
 import { parse, resolve } from '../compiler/language.js';
-import { TRUST_REQUIRED } from './project-trust.js';
+import { TRUST_REQUIRED } from '../shared/project-trust.js';
 
 export function createRuntimeCommands(studio, helpers) {
   const { $, hot } = studio;
