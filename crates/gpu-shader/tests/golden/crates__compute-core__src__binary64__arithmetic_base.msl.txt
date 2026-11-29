@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 using D64 = uint2;
 
 struct D64Parts {
@@ -131,9 +165,9 @@ uint2 w64_shl(uint2 a, uint n) {
 
     const auto s = n & 31u;
     const auto inv = (32u - s) & 31u;
-    const auto lo = select(a.x << s, 0u, n >= 32u);
-    const auto hi_small = select((a.y << s) | (a.x >> inv), a.y, s == 0u);
-    const auto hi = select(select(hi_small, a.x << s, n >= 32u), 0u, n >= 64u);
+    const auto lo = select(_wgpu_shl(a.x, s), 0u, n >= 32u);
+    const auto hi_small = select((_wgpu_shl(a.y, s)) | (_wgpu_shr(a.x, inv)), a.y, s == 0u);
+    const auto hi = select(select(hi_small, _wgpu_shl(a.x, s), n >= 32u), 0u, n >= 64u);
     return uint2(lo, hi);
 }
 
@@ -141,9 +175,9 @@ uint2 w64_shr(uint2 a, uint n) {
 
     const auto s = n & 31u;
     const auto inv = (32u - s) & 31u;
-    const auto lo_small = select((a.x >> s) | (a.y << inv), a.x, s == 0u);
-    const auto lo = select(select(lo_small, a.y >> s, n >= 32u), 0u, n >= 64u);
-    const auto hi = select(a.y >> s, 0u, n >= 32u);
+    const auto lo_small = select((_wgpu_shr(a.x, s)) | (_wgpu_shl(a.y, inv)), a.x, s == 0u);
+    const auto lo = select(select(lo_small, _wgpu_shr(a.y, s), n >= 32u), 0u, n >= 64u);
+    const auto hi = select(_wgpu_shr(a.y, s), 0u, n >= 32u);
     return uint2(lo, hi);
 }
 
@@ -156,12 +190,12 @@ uint2 w64_jam(uint2 a, uint n) {
 uint w64_bit(uint2 a, uint n) {
 
     const auto word = select(a.x, a.y, n >= 32u);
-    return select((word >> (n & 31u)) & 1u, 0u, n >= 64u);
+    return select((_wgpu_shr(word, (n & 31u))) & 1u, 0u, n >= 64u);
 }
 
 D64Parts d64_parts(uint2 a) {
 
-    const auto field = (a.y >> 20u) & 0x7ffu;
+    const auto field = (_wgpu_shr(a.y, 20u)) & 0x7ffu;
     const auto sig = uint2(a.x, a.y & 0xfffffu);
     auto out_sig = uint2(sig.x, sig.y | 0x100000u);
     auto out_exp = int(field) - 1023;
@@ -191,7 +225,7 @@ uint2 d64_pack(uint sign, int exponent_in, uint2 sig_in) {
         exponent += 1;
     }
     auto field = 0u;
-    if ((rounded.y & 0x100000u) != 0u) { field = uint(exponent + 1023) << 20u; }
+    if ((rounded.y & 0x100000u) != 0u) { field = _wgpu_shl(uint(exponent + 1023), 20u); }
     const auto finite = uint2(rounded.x, sign | field | (rounded.y & 0xfffffu));
     return select(finite, uint2(0u, sign | 0x7ff00000u), exponent > 1023);
 }
@@ -247,11 +281,11 @@ uint2 d64_sub(uint2 a, uint2 b) {
 
 uint2 w32_mul(uint a, uint b) {
 
-    const auto a0 = a & 65535u; const auto a1 = a >> 16u;
-    const auto b0 = b & 65535u; const auto b1 = b >> 16u;
+    const auto a0 = a & 65535u; const auto a1 = _wgpu_shr(a, 16u);
+    const auto b0 = b & 65535u; const auto b1 = _wgpu_shr(b, 16u);
     const auto p0 = a0 * b0; const auto p1 = a0 * b1; const auto p2 = a1 * b0; const auto p3 = a1 * b1;
-    const auto mid = (p0 >> 16u) + (p1 & 65535u) + (p2 & 65535u);
-    return uint2((p0 & 65535u) | (mid << 16u), p3 + (p1 >> 16u) + (p2 >> 16u) + (mid >> 16u));
+    const auto mid = (_wgpu_shr(p0, 16u)) + (p1 & 65535u) + (p2 & 65535u);
+    return uint2((p0 & 65535u) | (_wgpu_shl(mid, 16u)), p3 + (_wgpu_shr(p1, 16u)) + (_wgpu_shr(p2, 16u)) + (_wgpu_shr(mid, 16u)));
 }
 
 uint2 d64_mul(uint2 a, uint2 b) {
@@ -276,10 +310,10 @@ uint2 d64_mul(uint2 a, uint2 b) {
         const auto hh = w32_mul(p.sig.y, q.sig.y);
         const auto mid = w64_add(w64_add(uint2(ll.y, 0u), lh), hl);
         const auto top = w64_add(uint2(mid.y, 0u), hh);
-        const auto high = (top.y >> 9u) & 1u;
+        const auto high = (_wgpu_shr(top.y, 9u)) & 1u;
         const auto s = 17u + high;
-        const auto sticky = uint((ll.x | (mid.x & ((1u << s) - 1u))) != 0u);
-        const auto sig = uint2(((mid.x >> s) | (top.x << (32u - s))) | sticky, (top.x >> s) | (top.y << (32u - s)));
+        const auto sticky = uint((ll.x | (mid.x & ((_wgpu_shl(1u, s)) - 1u))) != 0u);
+        const auto sig = uint2(((_wgpu_shr(mid.x, s)) | (_wgpu_shl(top.x, (32u - s)))) | sticky, (_wgpu_shr(top.x, s)) | (_wgpu_shl(top.y, (32u - s))));
         result = d64_pack(sign, p.exponent + q.exponent + int(high), sig);
     }
     return result;
@@ -292,8 +326,8 @@ bool d64_eq(uint2 a, uint2 b) {
 
 bool d64_lt(uint2 a, uint2 b) {
 
-    const auto sa = a.y >> 31u;
-    const auto sb = b.y >> 31u;
+    const auto sa = _wgpu_shr(a.y, 31u);
+    const auto sb = _wgpu_shr(b.y, 31u);
     const auto invalid = d64_nan(a) || d64_nan(b) || (d64_zero(a) && d64_zero(b));
     const auto ord = select(select(w64_lt(a, b), w64_lt(d64_abs(b), d64_abs(a)), sa != 0u), sa != 0u, sa != sb);
     return !invalid && ord;

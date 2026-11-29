@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 struct NurbsUniform {
     uint degree_u;
     uint degree_v;
@@ -102,14 +136,14 @@ uint find_knot_span_u(float u, constant NurbsUniform& params, const device float
   }
   auto low = p;
   auto high = n + 1u;
-  auto mid = (low + high) / 2u;
+  auto mid = _wgpu_div((low + high), 2u);
   while (u < knots_u[mid] || u >= knots_u[mid + 1u]) {
     if (u < knots_u[mid]) {
       high = mid;
     } else {
       low = mid;
     }
-    mid = (low + high) / 2u;
+    mid = _wgpu_div((low + high), 2u);
   }
   return mid;
 }
@@ -126,14 +160,14 @@ uint find_knot_span_v(float v, constant NurbsUniform& params, const device float
   }
   auto low = q;
   auto high = m + 1u;
-  auto mid = (low + high) / 2u;
+  auto mid = _wgpu_div((low + high), 2u);
   while (v < knots_v[mid] || v >= knots_v[mid + 1u]) {
     if (v < knots_v[mid]) {
       high = mid;
     } else {
       low = mid;
     }
-    mid = (low + high) / 2u;
+    mid = _wgpu_div((low + high), 2u);
   }
   return mid;
 }
@@ -156,7 +190,7 @@ BasisDeriv eval_basis_u(uint span, float u, constant NurbsUniform& params, const
       ndu[j * 8u + r] = denom;
       auto temp = 0.0;
       if (abs(denom) > 1e-12) {
-        temp = ndu[r * 8u + (j - 1u)] / denom;
+        temp = _wgpu_div(ndu[r * 8u + (j - 1u)], denom);
       }
       ndu[r * 8u + j] = saved + right[r + 1u] * temp;
       saved = left[j - r] * temp;
@@ -177,18 +211,18 @@ BasisDeriv eval_basis_u(uint span, float u, constant NurbsUniform& params, const
     if (r == 0u) {
       const auto den = ndu[p * 8u + 0u];
       if (abs(den) > 1e-12) {
-        d = -fp * ndu[0u * 8u + (p - 1u)] / den;
+        d = _wgpu_div(-fp * ndu[0u * 8u + (p - 1u)], den);
       }
     } else if (r == p) {
       const auto den = ndu[p * 8u + (p - 1u)];
       if (abs(den) > 1e-12) {
-        d = fp * ndu[(p - 1u) * 8u + (p - 1u)] / den;
+        d = _wgpu_div(fp * ndu[(p - 1u) * 8u + (p - 1u)], den);
       }
     } else {
       const auto den1 = ndu[p * 8u + (r - 1u)];
       const auto den2 = ndu[p * 8u + r];
-      const auto t1 = select(0.0, fp * ndu[(r - 1u) * 8u + (p - 1u)] / den1, abs(den1) > 1e-12);
-      const auto t2 = select(0.0, fp * ndu[r * 8u + (p - 1u)] / den2, abs(den2) > 1e-12);
+      const auto t1 = select(0.0, _wgpu_div(fp * ndu[(r - 1u) * 8u + (p - 1u)], den1), abs(den1) > 1e-12);
+      const auto t2 = select(0.0, _wgpu_div(fp * ndu[r * 8u + (p - 1u)], den2), abs(den2) > 1e-12);
       d = t1 - t2;
     }
     res.ders[r] = d;
@@ -215,7 +249,7 @@ BasisDeriv eval_basis_v(uint span, float v, constant NurbsUniform& params, const
       ndu[j * 8u + r] = denom;
       auto temp = 0.0;
       if (abs(denom) > 1e-12) {
-        temp = ndu[r * 8u + (j - 1u)] / denom;
+        temp = _wgpu_div(ndu[r * 8u + (j - 1u)], denom);
       }
       ndu[r * 8u + j] = saved + right[r + 1u] * temp;
       saved = left[j - r] * temp;
@@ -233,18 +267,18 @@ BasisDeriv eval_basis_v(uint span, float v, constant NurbsUniform& params, const
     if (r == 0u) {
       const auto den = ndu[q * 8u + 0u];
       if (abs(den) > 1e-12) {
-        d = -fq * ndu[0u * 8u + (q - 1u)] / den;
+        d = _wgpu_div(-fq * ndu[0u * 8u + (q - 1u)], den);
       }
     } else if (r == q) {
       const auto den = ndu[q * 8u + (q - 1u)];
       if (abs(den) > 1e-12) {
-        d = fq * ndu[(q - 1u) * 8u + (q - 1u)] / den;
+        d = _wgpu_div(fq * ndu[(q - 1u) * 8u + (q - 1u)], den);
       }
     } else {
       const auto den1 = ndu[q * 8u + (r - 1u)];
       const auto den2 = ndu[q * 8u + r];
-      const auto t1 = select(0.0, fq * ndu[(r - 1u) * 8u + (q - 1u)] / den1, abs(den1) > 1e-12);
-      const auto t2 = select(0.0, fq * ndu[r * 8u + (q - 1u)] / den2, abs(den2) > 1e-12);
+      const auto t1 = select(0.0, _wgpu_div(fq * ndu[(r - 1u) * 8u + (q - 1u)], den1), abs(den1) > 1e-12);
+      const auto t2 = select(0.0, _wgpu_div(fq * ndu[r * 8u + (q - 1u)], den2), abs(den2) > 1e-12);
       d = t1 - t2;
     }
     res.ders[r] = d;
@@ -260,8 +294,8 @@ kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], constant Nurb
 
                                               
   if (iu < params.samples_u && iv < params.samples_v) {
-    const auto tu = float(iu) / float(params.samples_u - 1u);
-    const auto tv = float(iv) / float(params.samples_v - 1u);
+    const auto tu = _wgpu_div(float(iu), float(params.samples_u - 1u));
+    const auto tv = _wgpu_div(float(iv), float(params.samples_v - 1u));
 
     const auto u = params.u_min + tu * (params.u_max - params.u_min);
     const auto v = params.v_min + tv * (params.v_max - params.v_min);
@@ -318,7 +352,7 @@ kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], constant Nurb
       du = du_homo.xyz;
       dv = dv_homo.xyz;
     } else {
-      const auto inv_w = 1.0 / pt_homo.w;
+      const auto inv_w = _wgpu_div(1.0, pt_homo.w);
       pos = pt_homo.xyz * inv_w;
                                                                      
       du = (du_homo.xyz - pos * du_homo.w) * inv_w;
@@ -328,7 +362,7 @@ kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], constant Nurb
     auto normal = cross(du, dv);
     const auto len = length(normal);
     if (len > 1e-7) {
-      normal = normal / len;
+      normal = _wgpu_div(normal, len);
     } else {
       normal = float3(0.0, 0.0, 1.0);
     }

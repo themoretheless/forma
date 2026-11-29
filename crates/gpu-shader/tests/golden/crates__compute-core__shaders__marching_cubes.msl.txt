@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 struct GridParams {
     uint nx;
     uint ny;
@@ -108,7 +142,7 @@ float3 interpolate_edge(float3 p1, float val1, float3 p2, float val2, constant G
     if (abs(diff) < 1e-6) {
         return (p1 + p2) * 0.5;
     }
-    const auto t = clamp((grid.iso_level - val1) / diff, 0.0, 1.0);
+    const auto t = clamp(_wgpu_div((grid.iso_level - val1), diff), 0.0, 1.0);
     return p1 + t * (p2 - p1);
 }
 
@@ -119,9 +153,9 @@ kernel void classify_cells(uint3 id [[thread_position_in_grid]], constant GridPa
         return;
     }
 
-    const auto x = cell_idx % grid.nx;
-    const auto y = (cell_idx / grid.nx) % grid.ny;
-    const auto z = cell_idx / (grid.nx * grid.ny);
+    const auto x = _wgpu_mod(cell_idx, grid.nx);
+    const auto y = _wgpu_mod((_wgpu_div(cell_idx, grid.nx)), grid.ny);
+    const auto z = _wgpu_div(cell_idx, (grid.nx * grid.ny));
 
     auto cube_idx = 0u;
     for (auto i = 0u; i < 8u; i++) {
@@ -129,7 +163,7 @@ kernel void classify_cells(uint3 id [[thread_position_in_grid]], constant GridPa
         const auto p_idx = grid_point_index(x + corner.x, y + corner.y, z + corner.z, grid);
         const auto val = field_values[p_idx];
         if (val < grid.iso_level) {
-            cube_idx |= (1u << i);
+            cube_idx |= (_wgpu_shl(1u, i));
         }
     }
 
@@ -152,9 +186,9 @@ kernel void emit_triangles(uint3 id [[thread_position_in_grid]], constant GridPa
     const auto cube_idx = cell_cube_index[cell_idx];
     const auto base_tri_idx = cell_offsets[cell_idx];
 
-    const auto x = cell_idx % grid.nx;
-    const auto y = (cell_idx / grid.nx) % grid.ny;
-    const auto z = cell_idx / (grid.nx * grid.ny);
+    const auto x = _wgpu_mod(cell_idx, grid.nx);
+    const auto y = _wgpu_mod((_wgpu_div(cell_idx, grid.nx)), grid.ny);
+    const auto z = _wgpu_div(cell_idx, (grid.nx * grid.ny));
 
                                              
     _wgpu_arr<float, 8> vals = {};
@@ -173,12 +207,12 @@ kernel void emit_triangles(uint3 id [[thread_position_in_grid]], constant GridPa
         const auto e0 = uint(tri_table[table_offset + t * 3u + 0u]);
         const auto e1 = uint(tri_table[table_offset + t * 3u + 1u]);
         const auto e2 = uint(tri_table[table_offset + t * 3u + 2u]);
-        edge_mask |= (1u << e0) | (1u << e1) | (1u << e2);
+        edge_mask |= (_wgpu_shl(1u, e0)) | (_wgpu_shl(1u, e1)) | (_wgpu_shl(1u, e2));
     }
 
     _wgpu_arr<float3, 12> edge_verts = {};
     for (auto e = 0u; e < 12u; e++) {
-        if ((edge_mask & (1u << e)) != 0u) {
+        if ((edge_mask & (_wgpu_shl(1u, e))) != 0u) {
             const auto c = EDGE_CORNERS[e];
             edge_verts[e] = interpolate_edge(pos[c.x], vals[c.x], pos[c.y], vals[c.y], grid);
         }

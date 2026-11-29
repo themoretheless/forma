@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[thread_position_in_threadgroup]], const device uint* p [[buffer(0)]], const device uint* indices [[buffer(1)]], device atomic_uint* invalid [[buffer(2)]], uint _wgpu_wg_index [[thread_index_in_threadgroup]], uint3 _wgpu_wg_size [[threads_per_threadgroup]]) {
     threadgroup uint scratch[256];
     {
@@ -72,8 +106,8 @@ kernel void _wgpu_entry_main(uint3 gid [[thread_position_in_grid]], uint3 lid [[
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
     auto sum = 0u;auto i = gid.x;
-    while (i<p[0]) {auto rem = i;auto _wgpu_ident_address = p[3];for (auto axis = p[1]; axis>0u; axis--){const auto d = 6u+(axis-1u)*2u;_wgpu_ident_address+=(rem%p[d])*p[d+1u];rem/=p[d];}sum+=select(0u, 1u, indices[_wgpu_ident_address]>=p[4]);if (p[2]*256u>=p[0]-i) {break;}i+=p[2]*256u;}
-    scratch[lid.x]=sum;for (auto step = 128u; step>0u; step/=2u){threadgroup_barrier(mem_flags::mem_threadgroup);if (lid.x<step) {scratch[lid.x]+=scratch[lid.x+step];}}
+    while (i<p[0]) {auto rem = i;auto _wgpu_ident_address = p[3];for (auto axis = p[1]; axis>0u; axis--){const auto d = 6u+(axis-1u)*2u;_wgpu_ident_address+=(_wgpu_mod(rem, p[d]))*p[d+1u];rem = _wgpu_div(rem, p[d]);}sum+=select(0u, 1u, indices[_wgpu_ident_address]>=p[4]);if (p[2]*256u>=p[0]-i) {break;}i+=p[2]*256u;}
+    scratch[lid.x]=sum;for (auto step = 128u; step>0u; step = _wgpu_div(step, 2u)){threadgroup_barrier(mem_flags::mem_threadgroup);if (lid.x<step) {scratch[lid.x]+=scratch[lid.x+step];}}
     if (lid.x==0u && scratch[0]!=0u) {atomic_fetch_add_explicit(&invalid[p[5]], scratch[0], memory_order_relaxed);}
 }
 

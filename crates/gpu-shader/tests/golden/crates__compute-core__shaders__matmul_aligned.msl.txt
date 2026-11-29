@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 struct Params {
     uint rows;
     uint inner;
@@ -82,26 +116,26 @@ kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-    const auto lane_row = (lid.x / 8u) * 4u;
-    const auto lane_col4 = lid.x % 8u;
-    const auto tile_columns = params.columns / 32u;
-    const auto tile_rows = params.rows / 32u;
-    const auto inner_tiles = params.inner / 32u;
+    const auto lane_row = (_wgpu_div(lid.x, 8u)) * 4u;
+    const auto lane_col4 = _wgpu_mod(lid.x, 8u);
+    const auto tile_columns = _wgpu_div(params.columns, 32u);
+    const auto tile_rows = _wgpu_div(params.rows, 32u);
+    const auto inner_tiles = _wgpu_div(params.inner, 32u);
     for (auto tile = wid.x; tile < tile_rows * tile_columns; tile += params.groups) {
-        const auto tile_row = (tile / tile_columns) * 32u;
-        const auto tile_col4 = (tile % tile_columns) * 8u;
+        const auto tile_row = (_wgpu_div(tile, tile_columns)) * 32u;
+        const auto tile_col4 = (_wgpu_mod(tile, tile_columns)) * 8u;
         const auto row = tile_row + lane_row;
         _wgpu_arr<float4, 4> sums = {};
         for (auto kt = 0u; kt < inner_tiles; kt++) {
             for (auto slot = lid.x; slot < 256u; slot += 64u) {
-                const auto local_row = slot / 8u;
-                const auto local_col4 = slot % 8u;
-                tile_a[slot] = a[(tile_row + local_row) * (params.inner / 4u) + kt * 8u + local_col4];
-                tile_b[slot] = b[(kt * 32u + local_row) * (params.columns / 4u) + tile_col4 + local_col4];
+                const auto local_row = _wgpu_div(slot, 8u);
+                const auto local_col4 = _wgpu_mod(slot, 8u);
+                tile_a[slot] = a[(tile_row + local_row) * (_wgpu_div(params.inner, 4u)) + kt * 8u + local_col4];
+                tile_b[slot] = b[(kt * 32u + local_row) * (_wgpu_div(params.columns, 4u)) + tile_col4 + local_col4];
             }
             threadgroup_barrier(mem_flags::mem_threadgroup);
             for (auto k = 0u; k < 32u; k++) {
-                const auto av = float4(tile_a[lane_row * 8u + k / 4u][k % 4u], tile_a[(lane_row + 1u) * 8u + k / 4u][k % 4u], tile_a[(lane_row + 2u) * 8u + k / 4u][k % 4u], tile_a[(lane_row + 3u) * 8u + k / 4u][k % 4u]);
+                const auto av = float4(tile_a[lane_row * 8u + _wgpu_div(k, 4u)][_wgpu_mod(k, 4u)], tile_a[(lane_row + 1u) * 8u + _wgpu_div(k, 4u)][_wgpu_mod(k, 4u)], tile_a[(lane_row + 2u) * 8u + _wgpu_div(k, 4u)][_wgpu_mod(k, 4u)], tile_a[(lane_row + 3u) * 8u + _wgpu_div(k, 4u)][_wgpu_mod(k, 4u)]);
                 const auto bv = tile_b[k * 8u + lane_col4];
                 sums[0] = fma(av.xxxx, bv, sums[0]);
                 sums[1] = fma(av.yyyy, bv, sums[1]);
@@ -111,7 +145,7 @@ kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3
             threadgroup_barrier(mem_flags::mem_threadgroup);
         }
         for (auto r = 0u; r < 4u; r++) {
-            output[(row + r) * (params.columns / 4u) + tile_col4 + lane_col4] = sums[r];
+            output[(row + r) * (_wgpu_div(params.columns, 4u)) + tile_col4 + lane_col4] = sums[r];
         }
     }
 }

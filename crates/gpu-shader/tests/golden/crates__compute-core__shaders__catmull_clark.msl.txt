@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 struct SubdivParams {
     uint mode;
     uint num_items;
@@ -111,7 +145,7 @@ float eval_falloff(float dist, float radius, uint kind) {
   if (kind == 2u) {
     return 1.0;
   }
-  const auto u = 1.0 - dist / radius;
+  const auto u = 1.0 - _wgpu_div(dist, radius);
   if (kind == 1u) {
     return u;
   }
@@ -132,7 +166,7 @@ kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], constant Subd
     const auto count = stencil_meta[idx * 2u + 1u];
     auto sum = float3(0.0, 0.0, 0.0);
     if (count > 0u) {
-      const auto inv_n = 1.0 / float(count);
+      const auto inv_n = _wgpu_div(1.0, float(count));
       for (auto i = 0u; i < count; i++) {
         const auto v_idx = stencil_indices[start + i];
         sum += get_pos(v_idx, in_positions) * inv_n;
@@ -181,21 +215,21 @@ kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], constant Subd
     } else if (nbr_cnt > 0u && face_cnt > 0u) {
                                                      
       auto f_avg = float3(0.0, 0.0, 0.0);
-      const auto inv_f = 1.0 / float(face_cnt);
+      const auto inv_f = _wgpu_div(1.0, float(face_cnt));
       for (auto i = 0u; i < face_cnt; i++) {
         const auto fi = stencil_indices[face_off + i];
         f_avg += get_aux(fi, aux_positions) * inv_f;
       }
 
       auto r_avg = float3(0.0, 0.0, 0.0);
-      const auto inv_n = 1.0 / float(nbr_cnt);
+      const auto inv_n = _wgpu_div(1.0, float(nbr_cnt));
       for (auto i = 0u; i < nbr_cnt; i++) {
         const auto ni = stencil_indices[nbr_off + i];
         r_avg += 0.5 * (p + get_pos(ni, in_positions)) * inv_n;
       }
 
       const auto n_f = float(nbr_cnt);
-      write_out(idx, (f_avg + 2.0 * r_avg + (n_f - 3.0) * p) / n_f, out_positions);
+      write_out(idx, _wgpu_div((f_avg + 2.0 * r_avg + (n_f - 3.0) * p), n_f), out_positions);
     } else {
       write_out(idx, p, out_positions);
     }

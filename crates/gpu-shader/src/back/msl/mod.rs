@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod builtins;
 mod constants;
+mod defined_ops;
 mod entry;
 mod expressions;
 mod statements;
@@ -196,12 +197,16 @@ pub fn write_string(
     out.push_str("#include <metal_stdlib>\n#include <simd/simd.h>\nusing namespace metal;\n\n");
     out.push_str(MSL_PRELUDE);
     out.push('\n');
+    let helpers_at = out.len();
 
     emit_aliases(&mut out, module);
     emit_structs(&mut out, module);
     emit_constants(&mut out, module)?;
     let binding_map = build_binding_map(module);
     emit_functions(&mut out, module, pipeline_options, &binding_map);
+    if defined_ops::uses_helpers(&out[helpers_at..]) {
+        out.insert_str(helpers_at, defined_ops::HELPERS);
+    }
     reject_unresolved_array_length(&out)?;
     Ok((out, binding_map))
 }

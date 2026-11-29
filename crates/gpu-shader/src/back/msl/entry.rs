@@ -246,7 +246,7 @@ pub(super) fn emit_helper_function(
         binding_map,
         None,
     );
-    out.push_str(&body);
+    out.push_str(&super::defined_ops::define_operators(&body));
     out.push_str("}\n\n");
 }
 
@@ -326,7 +326,7 @@ pub(super) fn emit_entry_point(
         binding_map,
         direct_out_struct_name.as_deref(),
     );
-    out.push_str(&body);
+    out.push_str(&super::defined_ops::define_operators(&body));
     out.push_str("}\n\n");
 }
 

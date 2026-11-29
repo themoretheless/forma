@@ -61,21 +61,55 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 uint low_encode(uint bits, uint dtype);
 uint low_decode(uint bits, uint dtype);
 
 uint low_encode(uint bits, uint dtype) {
 
     const auto magnitude = bits & 0x7fffffffu;
-    const auto sign = (bits >> 16u) & 0x8000u;
+    const auto sign = (_wgpu_shr(bits, 16u)) & 0x8000u;
     if (dtype == 1u) {
         if (magnitude > 0x7f800000u) { return sign | 0x7fc0u; }
-        return (bits + 0x7fffu + ((bits >> 16u) & 1u)) >> 16u;
+        return _wgpu_shr((bits + 0x7fffu + ((_wgpu_shr(bits, 16u)) & 1u)), 16u);
     }
     if (magnitude >= 0x7f800000u) {
         return sign | select(0x7c00u, 0x7e00u, magnitude > 0x7f800000u);
     }
-    const auto exponent = (bits >> 23u) & 0xffu;
+    const auto exponent = (_wgpu_shr(bits, 23u)) & 0xffu;
     const auto mantissa = bits & 0x7fffffu;
     if (exponent >= 143u) { return sign | 0x7c00u; }
     if (exponent < 102u) { return sign; }
@@ -83,14 +117,14 @@ uint low_encode(uint bits, uint dtype) {
     auto shift = 13u;
     auto result = 0u;
     if (exponent >= 113u) {
-        result = (exponent - 112u) << 10u;
+        result = _wgpu_shl((exponent - 112u), 10u);
     } else {
         significand |= 0x800000u;
         shift = 126u - exponent;
     }
-    result |= significand >> shift;
-    const auto remainder = significand & ((1u << shift) - 1u);
-    const auto halfway = 1u << (shift - 1u);
+    result |= _wgpu_shr(significand, shift);
+    const auto remainder = significand & ((_wgpu_shl(1u, shift)) - 1u);
+    const auto halfway = _wgpu_shl(1u, (shift - 1u));
     if (remainder > halfway || (remainder == halfway && (result & 1u) != 0u)) {
         result += 1u;
     }
@@ -99,15 +133,15 @@ uint low_encode(uint bits, uint dtype) {
 
 uint low_decode(uint bits, uint dtype) {
 
-    if (dtype == 1u) { return bits << 16u; }
-    const auto sign = (bits & 0x8000u) << 16u;
-    const auto exponent = (bits >> 10u) & 0x1fu;
+    if (dtype == 1u) { return _wgpu_shl(bits, 16u); }
+    const auto sign = _wgpu_shl((bits & 0x8000u), 16u);
+    const auto exponent = (_wgpu_shr(bits, 10u)) & 0x1fu;
     const auto mantissa = bits & 0x3ffu;
-    if (exponent == 0x1fu) { return sign | 0x7f800000u | (mantissa << 13u); }
-    if (exponent != 0u) { return sign | ((exponent + 112u) << 23u) | (mantissa << 13u); }
+    if (exponent == 0x1fu) { return sign | 0x7f800000u | (_wgpu_shl(mantissa, 13u)); }
+    if (exponent != 0u) { return sign | (_wgpu_shl((exponent + 112u), 23u)) | (_wgpu_shl(mantissa, 13u)); }
     if (mantissa == 0u) { return sign; }
     const auto highest = 31u - clz(mantissa);
-    return sign | ((highest + 103u) << 23u) | ((mantissa << (23u - highest)) & 0x7fffffu);
+    return sign | (_wgpu_shl((highest + 103u), 23u)) | ((_wgpu_shl(mantissa, (23u - highest))) & 0x7fffffu);
 }
 
 

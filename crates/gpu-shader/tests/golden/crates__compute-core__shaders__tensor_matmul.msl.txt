@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 uint batch_address(uint index, uint operand, const device uint* params);
 
 uint batch_address(uint index, uint operand, const device uint* params) {
@@ -69,8 +103,8 @@ uint batch_address(uint index, uint operand, const device uint* params) {
     auto remaining = index;
     for (auto axis = params[3]; axis > 0u; axis--) {
         const auto descriptor = 16u + (axis - 1u) * 3u;
-        offset += (remaining % params[descriptor]) * params[descriptor + 1u + operand];
-        remaining /= params[descriptor];
+        offset += (_wgpu_mod(remaining, params[descriptor])) * params[descriptor + 1u + operand];
+        remaining = _wgpu_div(remaining, params[descriptor]);
     }
     return offset;
 }
@@ -89,15 +123,15 @@ kernel void _wgpu_entry_main(uint3 lid [[thread_position_in_threadgroup]], uint3
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-    const auto local_row = lid.x / 16u;
-    const auto local_column = lid.x % 16u;
+    const auto local_row = _wgpu_div(lid.x, 16u);
+    const auto local_column = _wgpu_mod(lid.x, 16u);
     auto tile = wid.x;
     while (tile < params[7]) {
         const auto tiles_per_batch = params[8] * params[9];
-        const auto batch = tile / tiles_per_batch;
-        const auto within_batch = tile % tiles_per_batch;
-        const auto row = (within_batch / params[9]) * 16u + local_row;
-        const auto column = (within_batch % params[9]) * 16u + local_column;
+        const auto batch = _wgpu_div(tile, tiles_per_batch);
+        const auto within_batch = _wgpu_mod(tile, tiles_per_batch);
+        const auto row = (_wgpu_div(within_batch, params[9])) * 16u + local_row;
+        const auto column = (_wgpu_mod(within_batch, params[9])) * 16u + local_column;
         const auto offset_a = batch_address(batch, 0u, params);
         const auto offset_b = batch_address(batch, 1u, params);
         auto sum = 0.0;

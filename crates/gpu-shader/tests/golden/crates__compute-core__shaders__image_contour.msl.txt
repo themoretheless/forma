@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 struct ContourParams {
     uint grid_w;
     uint grid_h;
@@ -84,10 +118,10 @@ float sample_scalar(uint ix, uint iy, constant ContourParams& params, const devi
   const auto cy = min(iy, params.grid_h - 1u);
   const auto rgba = rgba_pixels[cy * params.grid_w + cx];
 
-  const auto r = float(rgba & 0xFFu) / 255.0;
-  const auto g = float((rgba >> 8u) & 0xFFu) / 255.0;
-  const auto b = float((rgba >> 16u) & 0xFFu) / 255.0;
-  const auto a = float((rgba >> 24u) & 0xFFu) / 255.0;
+  const auto r = _wgpu_div(float(rgba & 0xFFu), 255.0);
+  const auto g = _wgpu_div(float((_wgpu_shr(rgba, 8u)) & 0xFFu), 255.0);
+  const auto b = _wgpu_div(float((_wgpu_shr(rgba, 16u)) & 0xFFu), 255.0);
+  const auto a = _wgpu_div(float((_wgpu_shr(rgba, 24u)) & 0xFFu), 255.0);
 
   if (params.mode == 1u) {
     return a;
@@ -103,13 +137,13 @@ float interp_frac(float v0, float v1, float iso) {
   if (abs(denom) < 1e-7) {
     return 0.5;
   }
-  return clamp((iso - v0) / denom, 0.0, 1.0);
+  return clamp(_wgpu_div((iso - v0), denom), 0.0, 1.0);
 }
 
 float2 to_mm(float gx, float gy, constant ContourParams& params) {
 
-  const auto sx = params.width_mm / max(1.0, float(params.grid_w - 1u));
-  const auto sy = params.height_mm / max(1.0, float(params.grid_h - 1u));
+  const auto sx = _wgpu_div(params.width_mm, max(1.0, float(params.grid_w - 1u)));
+  const auto sy = _wgpu_div(params.height_mm, max(1.0, float(params.grid_h - 1u)));
                                                          
   return float2(gx * sx, (float(params.grid_h - 1u) - gy) * sy);
 }
@@ -143,8 +177,8 @@ kernel void _wgpu_entry_main(uint3 id [[thread_position_in_grid]], uint3 lid [[t
     const auto cell_idx = id.x;
 
     if (cell_idx < total_cells) {
-      const auto cx = cell_idx % cells_w;
-      const auto cy = cell_idx / cells_w;
+      const auto cx = _wgpu_mod(cell_idx, cells_w);
+      const auto cy = _wgpu_div(cell_idx, cells_w);
 
       const auto v0 = sample_scalar(cx, cy, params, rgba_pixels);
       const auto v1 = sample_scalar(cx + 1u, cy, params, rgba_pixels);

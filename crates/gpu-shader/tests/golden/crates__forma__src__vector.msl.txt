@@ -61,6 +61,40 @@ struct _wgpu_arr {
     const threadgroup T& operator[](int i) const threadgroup { return inner[i]; }
 };
 
+#define _WGPU_FLOAT(T) \
+    inline T _wgpu_div(T a, T b) { return a / b; } \
+    inline T _wgpu_mod(T a, T b) { return metal::fmod(a, b); }
+#define _WGPU_UINT(T) \
+    inline T _wgpu_div(T a, T b) { return a / metal::select(b, T(1u), b == T(0u)); } \
+    inline T _wgpu_mod(T a, T b) { return a % metal::select(b, T(1u), b == T(0u)); }
+#define _WGPU_INT(T) \
+    inline T _wgpu_divisor(T a, T b) { \
+        T d = metal::select(b, T(1), b == T(0)); \
+        return metal::select(d, metal::select(d, T(1), d == T(-1)), a == T(-2147483647 - 1)); \
+    } \
+    inline T _wgpu_div(T a, T b) { return a / _wgpu_divisor(a, b); } \
+    inline T _wgpu_mod(T a, T b) { return a % _wgpu_divisor(a, b); }
+#define _WGPU_MIXED(S, V) \
+    inline V _wgpu_div(V a, S b) { return _wgpu_div(a, V(b)); } \
+    inline V _wgpu_div(S a, V b) { return _wgpu_div(V(a), b); } \
+    inline V _wgpu_mod(V a, S b) { return _wgpu_mod(a, V(b)); } \
+    inline V _wgpu_mod(S a, V b) { return _wgpu_mod(V(a), b); }
+#define _WGPU_LITERAL(S, T) \
+    inline T _wgpu_div(T a, int b) { return _wgpu_div(a, T(S(b))); } \
+    inline T _wgpu_div(int a, T b) { return _wgpu_div(T(S(a)), b); } \
+    inline T _wgpu_mod(T a, int b) { return _wgpu_mod(a, T(S(b))); } \
+    inline T _wgpu_mod(int a, T b) { return _wgpu_mod(T(S(a)), b); }
+_WGPU_FLOAT(float) _WGPU_FLOAT(float2) _WGPU_FLOAT(float3) _WGPU_FLOAT(float4)
+_WGPU_UINT(uint) _WGPU_UINT(uint2) _WGPU_UINT(uint3) _WGPU_UINT(uint4)
+_WGPU_INT(int) _WGPU_INT(int2) _WGPU_INT(int3) _WGPU_INT(int4)
+_WGPU_MIXED(float, float2) _WGPU_MIXED(float, float3) _WGPU_MIXED(float, float4)
+_WGPU_MIXED(uint, uint2) _WGPU_MIXED(uint, uint3) _WGPU_MIXED(uint, uint4)
+_WGPU_MIXED(int, int2) _WGPU_MIXED(int, int3) _WGPU_MIXED(int, int4)
+_WGPU_LITERAL(float, float) _WGPU_LITERAL(float, float2) _WGPU_LITERAL(float, float3) _WGPU_LITERAL(float, float4)
+_WGPU_LITERAL(uint, uint) _WGPU_LITERAL(uint, uint2) _WGPU_LITERAL(uint, uint3) _WGPU_LITERAL(uint, uint4)
+template <typename A, typename B> inline A _wgpu_shl(A a, B b) { return a << (b & B(31)); }
+template <typename A, typename B> inline A _wgpu_shr(A a, B b) { return a >> (b & B(31)); }
+
 struct Command {
     float4 info;
     float4 bounds;
@@ -140,10 +174,10 @@ float clip_coverage(float2 pixel, Command c, float4 b, constant Params& params) 
     if (any(b.zw<=float2(0.))) {return 0.;}
     const auto scale = params.viewport.z;
     if (c.extra.y==1.) {
-        const auto p = (pixel+0.5)/scale;
+        const auto p = _wgpu_div((pixel+0.5), scale);
         return select(0., 1., all(p>=b.xy)&&all(p<b.xy+b.zw));
     }
-    return edge_coverage(_wgpu_ident_distance((pixel+0.5)/scale, b, c.extra.x), params);
+    return edge_coverage(_wgpu_ident_distance(_wgpu_div((pixel+0.5), scale), b, c.extra.x), params);
 }
 
 float edge_area(float2 a, float2 b, float2 origin) {
@@ -152,15 +186,15 @@ float edge_area(float2 a, float2 b, float2 origin) {
     const auto ya = max(min(a.y, b.y), origin.y);
     const auto yb = min(max(a.y, b.y), origin.y+1.);
     if (ya>=yb) {return 0.;}
-    const auto slope = (b.x-a.x)/(b.y-a.y);
+    const auto slope = _wgpu_div((b.x-a.x), (b.y-a.y));
     const auto fa = a.x+(ya-a.y)*slope-origin.x;
     const auto fb = a.x+(yb-a.y)*slope-origin.x;
     const auto d = fb-fa;
     auto area = clamp(fa, 0., 1.);
     if (d!=0.) {
                                                                                 
-        const auto t0 = clamp(-fa/d, 0., 1.);
-        const auto t1 = clamp((1.-fa)/d, 0., 1.);
+        const auto t0 = clamp(_wgpu_div(-fa, d), 0., 1.);
+        const auto t1 = clamp(_wgpu_div((1.-fa), d), 0., 1.);
         const auto lo = min(t0, t1);
         const auto hi = max(t0, t1);
         const auto flo = clamp(fa+d*lo, 0., 1.);
@@ -186,11 +220,11 @@ float path_coverage(float2 pixel, Command c, float2 shift, constant Params& para
 float4 coverage(float2 pixel, Command c, float4 b, constant Params& params, const device float4* edges, const device float4* paints) {
 
     if (c.info.x==5.) {
-        const auto p = (pixel+0.5)/params.viewport.z;
+        const auto p = _wgpu_div((pixel+0.5), params.viewport.z);
         return premul(c.color)*select(0., 1., all(p>=b.xy)&&all(p<b.xy+b.zw));
     }
     if (c.info.x!=1.) {
-        const auto p = (pixel+0.5)/params.viewport.z;
+        const auto p = _wgpu_div((pixel+0.5), params.viewport.z);
         const auto d = _wgpu_ident_distance(p, b, c.extra.x);
         auto outer = edge_coverage(d, params);
         if (c.extra.x==0.&&(c.info.x==0.||c.info.x==4.)) {
@@ -200,7 +234,7 @@ float4 coverage(float2 pixel, Command c, float4 b, constant Params& params, cons
             const auto data = paints[uint(c.extra.z)];
             const auto color = paints[uint(c.extra.z)+1u];
             const auto band = max(outer-edge_coverage(d+c.extra.y, params), 0.);
-            const auto radial = clamp(1.-length(p-data.xy)/max(data.z, 0.0001), 0., 1.);
+            const auto radial = clamp(1.-_wgpu_div(length(p-data.xy), max(data.z, 0.0001)), 0., 1.);
             return premul(color)*band*select(radial, 1., data.w==1.);
         }
         if (c.info.x==4.) {
@@ -214,7 +248,7 @@ float4 coverage(float2 pixel, Command c, float4 b, constant Params& params, cons
                                                                             
                                                              
                 const auto border = premul(paints[uint(c.extra.w)]);
-                result=border*band+result*(1.-border.a*band/outer);
+                result=border*band+result*(1.-_wgpu_div(border.a*band, outer));
             }
             return result;
         }
@@ -229,7 +263,7 @@ float4 coverage(float2 pixel, Command c, float4 b, constant Params& params, cons
 
 float3 linear(float3 c) {
 
-    return select(pow((c+0.055)/1.055, float3(2.4)), c/12.92, c<=float3(0.04045));
+    return select(pow(_wgpu_div((c+0.055), 1.055), float3(2.4)), _wgpu_div(c, 12.92), c<=float3(0.04045));
 }
 
 struct _wgpu_vs_StageOut {
@@ -249,11 +283,11 @@ struct _wgpu_fs_StageOut {
 fragment _wgpu_fs_StageOut fs(float4 position [[position]], constant Params& params [[buffer(0)]], const device Command* commands [[buffer(1)]], const device float4* edges [[buffer(2)]], const device uint* tiles [[buffer(3)]], const device float4* paints [[buffer(4)]]) {
 
     const auto pixel = floor(position.xy);
-    const auto inv_scale = 1./params.viewport.z;
+    const auto inv_scale = _wgpu_div(1., params.viewport.z);
     const auto p_logical = (pixel+0.5)*inv_scale;
     const auto aa = float2(inv_scale);
-    const auto cols = uint(ceil(params.viewport.x/32.));
-    const auto tile = (uint(pixel.y)/32u*cols+uint(pixel.x)/32u)*2u;
+    const auto cols = uint(ceil(_wgpu_div(params.viewport.x, 32.)));
+    const auto tile = (_wgpu_div(uint(pixel.y), 32u)*cols+_wgpu_div(uint(pixel.x), 32u))*2u;
     const auto start = tiles[tile];const auto count = tiles[tile+1u];
     _wgpu_arr<float4, 32> parents = {};_wgpu_arr<float, 32> masks = {};
     auto depth = 0u;auto result = float4(0.);auto visible = 1.;
@@ -272,7 +306,7 @@ fragment _wgpu_fs_StageOut fs(float4 position [[position]], constant Params& par
             }
         }
     }
-    if (params.viewport.w>=1.) {result=over(result, float4(17./255., 19./255., 25./255., 1.));}
+    if (params.viewport.w>=1.) {result=over(result, float4(_wgpu_div(17., 255.), _wgpu_div(19., 255.), _wgpu_div(25., 255.), 1.));}
                                                                                    
     if (params.viewport.w>=2.) {result=float4(linear(result.rgb), result.a);}
     return _wgpu_fs_StageOut{result};
