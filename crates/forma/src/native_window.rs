@@ -280,7 +280,20 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                 if let Some(chooser) = &mut self.shell.chooser {
                     chooser.scroll(dx, dy);
                 } else {
-                    self.focus_sensitive_input(&mut |runtime| runtime.scroll(dx, dy))?;
+                    let (x, y) = self.pointer;
+                    let modifiers = self.modifiers();
+                    if !self.app.on_canvas_wheel(x, y, dx, dy, modifiers)? {
+                        self.focus_sensitive_input(&mut |runtime| runtime.scroll(dx, dy))?;
+                    }
+                }
+            }
+            WindowEvent::PinchGesture { delta, .. } => {
+                if self.shell.chooser.is_none() && delta.is_finite() && delta != 0. {
+                    let (x, y) = self.pointer;
+                    let modifiers = self.modifiers();
+                    let _ = self
+                        .app
+                        .on_canvas_wheel(x, y, 0., -(delta as f32) * 400., modifiers)?;
                 }
             }
             WindowEvent::Touch(Touch {

@@ -242,6 +242,45 @@ impl Runtime {
         Ok(())
     }
 
+    /// Replaces the vector shape content of a leaf image/canvas control in place without
+    /// rebuilding or reconciling any other control in the scene. Returns `false` if no
+    /// matching control with the same logical dimensions exists.
+    pub fn replace_control_shapes(
+        &mut self,
+        key: &str,
+        width: f32,
+        height: f32,
+        shapes: Vec<(Vec<[f32; 2]>, [u8; 4])>,
+    ) -> bool {
+        let Some(index) = self.controls.iter().position(|c| {
+            let raw = c.scene.button.key.as_str();
+            raw == key || raw.rsplit_once('/').is_some_and(|(_, tail)| tail == key)
+        }) else {
+            return false;
+        };
+        let control = &mut self.controls[index];
+        if (control.scene.button.width - width).abs() > 0.5
+            || (control.scene.button.height - height).abs() > 0.5
+        {
+            return false;
+        }
+        let content = &mut Arc::make_mut(&mut control.template).content;
+        content.clear();
+        content.reserve(shapes.len());
+        for (points, color) in shapes {
+            content.push(crate::template::Content::Shape { points, color });
+        }
+        *control.raster_cache.borrow_mut() = None;
+        *control.display_cache.borrow_mut() = None;
+        control.visual_revision = control.visual_revision.wrapping_add(1);
+        self.control_visual_revisions[index] = control.visual_revision;
+        *self.geometry.borrow_mut() = None;
+        self.geometry_revision = self.geometry_revision.wrapping_add(1);
+        self.revision = self.revision.wrapping_add(1);
+        self.mark_control_dirty(index, DirtyFlags::PAINT);
+        true
+    }
+
     pub(crate) fn cancel_binding_interaction(&mut self, index: usize) {
         let before = self.child_revision();
         if let Some(control) = self.controls.get_mut(index) {

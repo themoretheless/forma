@@ -76,6 +76,21 @@ pub trait NativeApp {
         Ok(false)
     }
 
+    /// Return true when a custom canvas consumed this scroll wheel or trackpad pinch
+    /// gesture. `dx` and `dy` are scroll deltas in logical pixels (`dy < 0` is wheel up /
+    /// zoom in, matching [`crate::Runtime::scroll`]). Unhandled events continue through
+    /// the ordinary Forma controls.
+    fn on_canvas_wheel(
+        &mut self,
+        _x: f32,
+        _y: f32,
+        _dx: f32,
+        _dy: f32,
+        _modifiers: NativeModifiers,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
     /// Reports the modifiers held for pointer selection and other gestures.
     fn on_modifiers_changed(&mut self, _held: NativeModifiers) {}
 
@@ -187,6 +202,22 @@ pub struct NativePointerEvent {
     pub x: f32,
     pub y: f32,
     pub modifiers: NativeModifiers,
+}
+
+impl NativePointerEvent {
+    pub const fn new(
+        kind: NativePointerKind,
+        x: f32,
+        y: f32,
+        modifiers: NativeModifiers,
+    ) -> Self {
+        Self {
+            kind,
+            x,
+            y,
+            modifiers,
+        }
+    }
 }
 
 /// Maps a mouse button to an application pointer event. The primary button belongs to
