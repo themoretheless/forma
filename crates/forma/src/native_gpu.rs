@@ -4,7 +4,7 @@ use std::sync::Arc;
 use winit::window::Window;
 #[cfg(target_os = "macos")]
 #[path = "metal_resize.rs"]
-mod metal_resize;
+pub(crate) mod metal_resize;
 
 /// Applies the resize policy to this window's Metal layer, for hosts that create their own surface.
 #[cfg(target_os = "macos")]
@@ -106,6 +106,23 @@ impl GpuWindow {
         scene: &impl crate::display_list::RenderScene,
         window: &Window,
     ) -> Result<Presentation, String> {
+        self.draw_with_underlay(scene, window, |_, _, _, _, _, _, _| Ok(false))
+    }
+
+    pub fn draw_with_underlay(
+        &mut self,
+        scene: &impl crate::display_list::RenderScene,
+        window: &Window,
+        underlay: impl FnOnce(
+            &wgpu::Device,
+            &wgpu::Queue,
+            &wgpu::TextureView,
+            wgpu::TextureFormat,
+            u32,
+            u32,
+            f32,
+        ) -> Result<bool, String>,
+    ) -> Result<Presentation, String> {
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 {
             return Ok(Presentation::ZeroSize);
@@ -138,17 +155,23 @@ impl GpuWindow {
         // AppKit can resize while the next drawable is being acquired. Always
         // address the actual target, not an earlier Window::inner_size snapshot.
         let target_size = frame.texture.size();
-        self.renderer.draw(
-            scene,
-            &frame.texture.create_view(&Default::default()),
-            crate::gpu::Viewport::new(
-                target_size.width,
-                target_size.height,
-                window.scale_factor() as f32,
-            ),
-            true,
-            true,
+        let scale = window.scale_factor() as f32;
+        let view = frame.texture.create_view(&Default::default());
+        let has_underlay = underlay(
+            &self.renderer.device,
+            &self.renderer.queue,
+            &view,
+            self.config.format,
+            target_size.width,
+            target_size.height,
+            scale,
         )?;
+        let viewport = crate::gpu::Viewport::new(target_size.width, target_size.height, scale);
+        if has_underlay {
+            self.renderer.draw_overlay(scene, &view, viewport)?;
+        } else {
+            self.renderer.draw(scene, &view, viewport, true, true)?;
+        }
         window.pre_present_notify();
         self.renderer.queue.present(frame);
         if suboptimal {

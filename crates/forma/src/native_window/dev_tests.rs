@@ -393,6 +393,7 @@ fn dev_host(project: DevProject, environment: DevEnvironment) -> NativeHost<DevA
         backend,
         platform: TargetPlatform::Desktop,
         mode: HostMode::Demo,
+        unified_titlebar_height: None,
     };
     NativeHost {
         extension: DevApp::extension,

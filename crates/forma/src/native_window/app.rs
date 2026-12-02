@@ -31,6 +31,22 @@ pub trait NativeApp {
         Ok(())
     }
 
+    /// Optional custom wgpu pass executed on the swapchain target before Forma's vector UI
+    /// composites on top. Return `true` when `target` was initialized by this callback so
+    /// Forma composites over it with premultiplied alpha (`LoadOp::Load`, `opaque = false`).
+    fn draw_gpu_underlay(
+        &self,
+        _device: &wgpu::Device,
+        _queue: &wgpu::Queue,
+        _target: &wgpu::TextureView,
+        _format: wgpu::TextureFormat,
+        _width: u32,
+        _height: u32,
+        _scale: f32,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
     /// Optional observer after completion health service, without a new frame.
     /// `idle` means no queue work remains and completion wakeups will stop.
     fn on_gpu_health_checked(&self, _idle: bool) -> Result<(), String> {
@@ -105,6 +121,12 @@ pub trait NativeApp {
     /// `scale` is the display scale factor. Called once when the window is created and
     /// then on every resize or scale change; a minimized window may report zero.
     fn on_resized(&mut self, _width: f32, _height: f32, _scale: f32) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Reports transitions into or out of OS fullscreen mode (for example when macOS
+    /// hides or restores inline traffic-light window controls).
+    fn on_fullscreen_changed(&mut self, _fullscreen: bool) -> Result<(), String> {
         Ok(())
     }
 
@@ -205,12 +227,7 @@ pub struct NativePointerEvent {
 }
 
 impl NativePointerEvent {
-    pub const fn new(
-        kind: NativePointerKind,
-        x: f32,
-        y: f32,
-        modifiers: NativeModifiers,
-    ) -> Self {
+    pub const fn new(kind: NativePointerKind, x: f32, y: f32, modifiers: NativeModifiers) -> Self {
         Self {
             kind,
             x,

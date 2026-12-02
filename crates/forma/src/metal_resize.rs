@@ -115,3 +115,95 @@ pub(super) fn configure(window: &Window) -> Result<(), String> {
     );
     Ok(())
 }
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NSPoint {
+    x: f64,
+    y: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NSSize {
+    width: f64,
+    height: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NSRect {
+    origin: NSPoint,
+    size: NSSize,
+}
+
+const NS_WINDOW_STYLE_MASK_FULL_SCREEN: usize = 1 << 14;
+
+pub(crate) fn is_native_fullscreen(window: &Window) -> bool {
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        return false;
+    };
+    unsafe {
+        let view = appkit.ns_view.as_ptr().cast::<Object>();
+        let ns_window: *mut Object = msg_send![view, window];
+        if ns_window.is_null() {
+            return false;
+        }
+        let mask: usize = msg_send![ns_window, styleMask];
+        (mask & NS_WINDOW_STYLE_MASK_FULL_SCREEN) != 0
+    }
+}
+
+/// Vertically centers the standard macOS traffic-light buttons inside a unified
+/// `height`-point application header bar when not in native fullscreen.
+pub(crate) fn align_traffic_lights(window: &Window, height: f64) {
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        return;
+    };
+    unsafe {
+        let view = appkit.ns_view.as_ptr().cast::<Object>();
+        let ns_window: *mut Object = msg_send![view, window];
+        if ns_window.is_null() {
+            return;
+        }
+        let mask: usize = msg_send![ns_window, styleMask];
+        if (mask & NS_WINDOW_STYLE_MASK_FULL_SCREEN) != 0 {
+            return;
+        }
+        let close: *mut Object = msg_send![ns_window, standardWindowButton: 0usize];
+        if close.is_null() {
+            return;
+        }
+        let titlebar_view: *mut Object = msg_send![close, superview];
+        if titlebar_view.is_null() {
+            return;
+        }
+        let container: *mut Object = msg_send![titlebar_view, superview];
+        if !container.is_null() {
+            let win_frame: NSRect = msg_send![ns_window, frame];
+            let mut c_frame: NSRect = msg_send![container, frame];
+            c_frame.size.height = height;
+            c_frame.origin.y = win_frame.size.height - height;
+            let _: () = msg_send![container, setFrame: c_frame];
+
+            let mut tb_frame: NSRect = msg_send![titlebar_view, frame];
+            tb_frame.origin.y = 0.;
+            tb_frame.size.height = height;
+            let _: () = msg_send![titlebar_view, setFrame: tb_frame];
+        }
+        for (idx, x) in [(0usize, 14.0f64), (1, 34.0), (2, 54.0)] {
+            let btn: *mut Object = msg_send![ns_window, standardWindowButton: idx];
+            if !btn.is_null() {
+                let b_frame: NSRect = msg_send![btn, frame];
+                let y = ((height - b_frame.size.height) * 0.5).round();
+                let _: () = msg_send![btn, setFrameOrigin: NSPoint { x, y }];
+            }
+        }
+    }
+}

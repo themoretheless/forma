@@ -499,6 +499,7 @@ pub fn run_dev(
         backend,
         platform,
         mode: HostMode::Demo,
+        unified_titlebar_height: None,
     };
     let app = DevApp::new(project, backend, DevEnvironment::read());
     run_host(app, config, DevApp::extension)

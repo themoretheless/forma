@@ -192,6 +192,18 @@ struct NativeHost<A: NativeApp + 'static> {
 }
 
 impl<A: NativeApp + 'static> NativeHost<A> {
+    fn sync_unified_titlebar(&mut self) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        if let (Some(height), Some(window)) = (self.config.unified_titlebar_height, &self.window) {
+            let fullscreen = crate::native_gpu::metal_resize::is_native_fullscreen(window);
+            if !fullscreen {
+                crate::native_gpu::metal_resize::align_traffic_lights(window, f64::from(height));
+            }
+            self.app.on_fullscreen_changed(fullscreen)?;
+        }
+        Ok(())
+    }
+
     fn event(&mut self, event: WindowEvent, event_loop: &ActiveEventLoop) -> Result<(), String> {
         match event {
             WindowEvent::CloseRequested => {
@@ -202,10 +214,12 @@ impl<A: NativeApp + 'static> NativeHost<A> {
             }
             WindowEvent::RedrawRequested => return self.draw(),
             WindowEvent::Resized(_) if resize_presents_now(self.gpu.is_some()) => {
+                self.sync_unified_titlebar()?;
                 self.report_size()?;
                 return self.draw();
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.sync_unified_titlebar()?;
                 self.report_size()?;
                 if let Some(window) = &self.window {
                     window.request_redraw();
@@ -260,7 +274,32 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                         CanvasPointerPhase::Release
                     };
                     if !self.app.on_canvas_pointer(phase, x, y)? {
-                        self.primary_button(pressed, Instant::now())?;
+                        let mut drag_header = false;
+                        if pressed
+                            && !self.picks_elements()
+                            && self
+                                .config
+                                .unified_titlebar_height
+                                .is_some_and(|h| (0.0..h).contains(&y))
+                        {
+                            let mut hit_control = false;
+                            self.app.inspect(&mut |runtime| {
+                                hit_control = runtime.pressable_hit(x, y)
+                            })?;
+                            drag_header = !hit_control;
+                        }
+                        if drag_header {
+                            let now = Instant::now();
+                            if let Some(window) = &self.window {
+                                if self.clicks.press(now, x, y) {
+                                    window.set_maximized(!window.is_maximized());
+                                } else {
+                                    let _ = window.drag_window();
+                                }
+                            }
+                        } else {
+                            self.primary_button(pressed, Instant::now())?;
+                        }
                     }
                 }
             }
@@ -291,9 +330,9 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                 if self.shell.chooser.is_none() && delta.is_finite() && delta != 0. {
                     let (x, y) = self.pointer;
                     let modifiers = self.modifiers();
-                    let _ = self
-                        .app
-                        .on_canvas_wheel(x, y, 0., -(delta as f32) * 400., modifiers)?;
+                    let _ =
+                        self.app
+                            .on_canvas_wheel(x, y, 0., -(delta as f32) * 400., modifiers)?;
                 }
             }
             WindowEvent::Touch(Touch {
@@ -312,6 +351,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                 self.touch_input(device_id, id, phase, x, y)?;
             }
             WindowEvent::Focused(focused) => {
+                self.sync_unified_titlebar()?;
                 if !focused {
                     self.app.on_canvas_pointer(
                         CanvasPointerPhase::Cancel,
@@ -489,17 +529,20 @@ impl<A: NativeApp + 'static> ApplicationHandler<HostEvent> for NativeHost<A> {
             Option<softbuffer::Surface<Arc<Window>, Arc<Window>>>,
         );
         let setup = || -> Result<CpuWindowSurface, String> {
-            let window = Arc::new(
-                event_loop
-                    .create_window(
-                        Window::default_attributes()
-                            .with_visible(false)
-                            .with_title(self.config.title.clone())
-                            .with_inner_size(LogicalSize::new(init_w, init_h))
-                            .with_resizable(self.config.resizable),
-                    )
-                    .map_err(|e| e.to_string())?,
-            );
+            let mut attrs = Window::default_attributes()
+                .with_visible(false)
+                .with_title(self.config.title.clone())
+                .with_inner_size(LogicalSize::new(init_w, init_h))
+                .with_resizable(self.config.resizable);
+            #[cfg(target_os = "macos")]
+            if self.config.unified_titlebar_height.is_some() {
+                use winit::platform::macos::WindowAttributesExtMacOS;
+                attrs = attrs
+                    .with_fullsize_content_view(true)
+                    .with_titlebar_transparent(true)
+                    .with_title_hidden(true);
+            }
+            let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
             // On iOS the GPU draws every frame; the software surface is created by the first
             // frame that needs it, after a GPU failure.
             let surface = if cfg!(target_os = "ios") {
@@ -532,7 +575,10 @@ impl<A: NativeApp + 'static> ApplicationHandler<HostEvent> for NativeHost<A> {
                 self.window = Some(window);
                 self.surface = surface;
                 self.sync_window_title();
-                if let Err(error) = self.report_size() {
+                if let Err(error) = self
+                    .sync_unified_titlebar()
+                    .and_then(|()| self.report_size())
+                {
                     eprintln!("{error}");
                     event_loop.exit();
                     return;

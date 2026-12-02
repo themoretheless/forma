@@ -24,6 +24,9 @@ pub struct NativeWindowConfig {
     pub backend: Option<UiBackend>,
     pub platform: TargetPlatform,
     pub mode: HostMode,
+    /// When set on macOS, merges the window titlebar and traffic lights into the top
+    /// `height` logical pixels of the application content view.
+    pub unified_titlebar_height: Option<f32>,
 }
 
 impl NativeWindowConfig {
@@ -39,6 +42,7 @@ impl NativeWindowConfig {
             backend: Some(UiBackend::Svet),
             platform: TargetPlatform::compiled(),
             mode: HostMode::Application,
+            unified_titlebar_height: None,
         }
     }
 
@@ -62,6 +66,7 @@ impl Default for NativeWindowConfig {
             backend: UiBackend::resolve_from_env_and_args(),
             platform: TargetPlatform::resolve_from_env_and_args(),
             mode: HostMode::Demo,
+            unified_titlebar_height: None,
         }
     }
 }

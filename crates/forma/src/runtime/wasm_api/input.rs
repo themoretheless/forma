@@ -104,6 +104,27 @@ impl Runtime {
         self.enabled(at).then_some(at)
     }
 
+    #[cfg(feature = "native")]
+    pub(crate) fn pressable_hit(&self, x: f32, y: f32) -> bool {
+        if self.active_modal_index().is_some() {
+            return true;
+        }
+        let v = self.viewport_rect();
+        let outside_viewport =
+            self.scene.scroll && (x < v[0] || y < v[1] || x >= v[0] + v[2] || y >= v[1] + v[3]);
+        (0..self.controls.len()).rev().any(|i| {
+            let c = &self.controls[i];
+            self.reachable(i)
+                && !(outside_viewport && self.modal_of[i].is_none())
+                && self.inside_clip(i, x, y)
+                && c.hit(x, y)
+                && (c.template.clickable
+                    || !c.template.inputs.is_empty()
+                    || c.template.range.is_some()
+                    || c.template.canvas.is_some())
+        })
+    }
+
     pub fn hit(&self, x: f32, y: f32) -> bool {
         self.hit_index(x, y) >= 0
     }

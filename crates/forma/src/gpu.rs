@@ -216,6 +216,8 @@ pub struct Renderer {
     pub queue: wgpu::Queue,
     pub memory_architecture: MemoryArchitecture,
     pipeline: wgpu::RenderPipeline,
+    overlay_pipeline: Option<wgpu::RenderPipeline>,
+    overlay_bindings: Option<wgpu::BindGroup>,
     uniform: wgpu::Buffer,
     bindings: Option<wgpu::BindGroup>,
     geometry: Option<Arc<DisplayList>>,
@@ -371,6 +373,8 @@ impl Renderer {
             queue,
             memory_architecture,
             pipeline,
+            overlay_pipeline: None,
+            overlay_bindings: None,
             uniform,
             bindings: None,
             geometry: None,
@@ -561,7 +565,54 @@ impl Renderer {
         background: bool,
         opaque: bool,
     ) -> Result<(), String> {
-        self.draw_damaged(model, target, viewport, background, opaque, None)
+        self.draw_internal(model, target, viewport, background, opaque, None, false)
+    }
+
+    /// Composite the vector UI scene over an already-initialized `target` (`LoadOp::Load`)
+    /// using premultiplied alpha blending.
+    pub fn draw_overlay(
+        &mut self,
+        model: &impl RenderScene,
+        target: &wgpu::TextureView,
+        viewport: Viewport,
+    ) -> Result<(), String> {
+        if self.overlay_pipeline.is_none() {
+            let module = self
+                .device
+                .create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("Forma vector overlay"),
+                    source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+                });
+            self.overlay_pipeline = Some(self.device.create_render_pipeline(
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some("Forma vector premultiplied overlay"),
+                    layout: None,
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fs"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: self.format,
+                            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    multiview_mask: None,
+                    cache: None,
+                },
+            ));
+            self.overlay_bindings = None;
+        }
+        self.draw_internal(model, target, viewport, false, false, None, true)
     }
 
     /// Render the scene to `target`, optionally restricting rasterization to clamped pixel
@@ -574,6 +625,28 @@ impl Renderer {
         background: bool,
         opaque: bool,
         dirty_rects: Option<&[[u32; 4]]>,
+    ) -> Result<(), String> {
+        self.draw_internal(
+            model,
+            target,
+            viewport,
+            background,
+            opaque,
+            dirty_rects,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_internal(
+        &mut self,
+        model: &impl RenderScene,
+        target: &wgpu::TextureView,
+        viewport: Viewport,
+        background: bool,
+        opaque: bool,
+        dirty_rects: Option<&[[u32; 4]]>,
+        blend_over: bool,
     ) -> Result<(), String> {
         let Viewport {
             width,
@@ -727,7 +800,39 @@ impl Renderer {
                         },
                     ],
                 }));
+                self.overlay_bindings = None;
                 self.bind_group_creations += 1;
+            }
+            if blend_over && self.overlay_bindings.is_none() {
+                if let Some(overlay_pipe) = &self.overlay_pipeline {
+                    self.overlay_bindings =
+                        Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("Forma vectors overlay"),
+                            layout: &overlay_pipe.get_bind_group_layout(0),
+                            entries: &[
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: self.uniform.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: self.buffers[0].as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: self.buffers[1].as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 3,
+                                    resource: self.buffers[2].as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: self.buffers[3].as_entire_binding(),
+                                },
+                            ],
+                        }));
+                }
             }
             if changed {
                 self.geometry = Some(Arc::clone(&list));
@@ -748,6 +853,7 @@ impl Renderer {
             self.uploaded_params.clone_from(&self.params);
         }
         let load = match dirty_rects {
+            None if blend_over => wgpu::LoadOp::Load,
             None => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             Some(rects) => {
                 let any_non_empty = rects.iter().any(|&[x0, y0, x1, y1]| {
@@ -789,8 +895,13 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, self.bindings.as_ref().unwrap(), &[]);
+            if blend_over {
+                pass.set_pipeline(self.overlay_pipeline.as_ref().unwrap());
+                pass.set_bind_group(0, self.overlay_bindings.as_ref().unwrap(), &[]);
+            } else {
+                pass.set_pipeline(&self.pipeline);
+                pass.set_bind_group(0, self.bindings.as_ref().unwrap(), &[]);
+            }
             match dirty_rects {
                 None => pass.draw(0..3, 0..1),
                 Some(rects) => {

@@ -132,9 +132,13 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                 if let Some(chooser) = &self.shell.chooser {
                     presentation = gpu.draw(chooser, &window);
                 } else {
-                    self.app.inspect(&mut |runtime| {
+                    let app = &self.app;
+                    app.inspect(&mut |runtime| {
                         animating = runtime.is_animating();
-                        presentation = gpu.draw(runtime, &window);
+                        presentation =
+                            gpu.draw_with_underlay(runtime, &window, |d, q, t, f, w, h, s| {
+                                app.draw_gpu_underlay(d, q, t, f, w, h, s)
+                            });
                     })?;
                 }
                 match presentation {
