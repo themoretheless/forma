@@ -55,6 +55,30 @@ pub struct TextLink {
     pub id: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SyntaxMode {
+    #[default]
+    Plain,
+    Code,
+}
+
+impl SyntaxMode {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim() {
+            "" | "none" | "plain" => Ok(Self::Plain),
+            "code" | "scad" | "rush" => Ok(Self::Code),
+            other => Err(format!("Unsupported syntax mode '{other}'")),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Plain => "none",
+            Self::Code => "code",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub bounds: [f32; 4],
@@ -65,8 +89,11 @@ pub struct Input {
     pub color: [u8; 4],
     pub placeholder_color: [u8; 4],
     pub font_size: f32,
+    pub font_family: crate::text::FontFamily,
     pub multiline: bool,
     pub wrap: bool,
+    pub line_numbers: bool,
+    pub syntax: SyntaxMode,
     pub direction: crate::text::TextDirection,
 }
 
@@ -81,8 +108,11 @@ impl Default for Input {
             color: [255; 4],
             placeholder_color: [150, 150, 150, 255],
             font_size: 15.,
+            font_family: crate::text::FontFamily::Sans,
             multiline: false,
             wrap: false,
+            line_numbers: false,
+            syntax: SyntaxMode::Plain,
             direction: crate::text::TextDirection::Ltr,
         }
     }

@@ -71,9 +71,9 @@ pub(crate) fn hit_character(text: &str, font_size: f32, x: f32) -> usize {
 
 /// Hit a user-perceived character using the same unshaped glyph advances as
 /// measure_line, without exposing a caret inside an extended grapheme cluster.
-pub(crate) fn hit_grapheme(text: &str, font_size: f32, x: f32) -> usize {
+pub(crate) fn hit_grapheme_in(family: FontFamily, text: &str, font_size: f32, x: f32) -> usize {
     use unicode_segmentation::UnicodeSegmentation;
-    let table = font_table();
+    let table = font_table_for(family);
     let mut units = 0.;
     let mut previous = 0.;
     for (offset, cluster) in text.grapheme_indices(true) {

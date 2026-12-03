@@ -35,6 +35,7 @@ pub(crate) struct Editor {
     pub preedit: String,
     pub preedit_cursor: Option<(usize, usize)>,
     offset: [f32; 2],
+    manual_scroll: bool,
     preferred_x: Option<f32>,
     focused: bool,
     reduced: bool,
@@ -64,6 +65,7 @@ impl Editor {
             preedit: String::new(),
             preedit_cursor: None,
             offset: [0.; 2],
+            manual_scroll: false,
             preferred_x: None,
             focused: false,
             reduced: false,
@@ -146,13 +148,30 @@ impl Editor {
         }
     }
     fn width(&self, s: &str) -> f32 {
-        crate::text::measure_line(s, self.spec.font_size)[0]
+        crate::text::measure_line_in(self.spec.font_family, s, self.spec.font_size)[0]
+    }
+    fn gutter_width(&self) -> f32 {
+        if !self.spec.multiline || !self.spec.line_numbers {
+            return 0.;
+        }
+        let line_count = self.model.value().bytes().filter(|&b| b == b'\n').count() + 1;
+        let digits = line_count.max(10).ilog10() as usize + 1;
+        let ch_w = crate::text::measure_text_in(
+            crate::text::FontFamily::Mono,
+            "8",
+            self.spec.font_size,
+        )
+        .max(7.);
+        (digits as f32 * ch_w + 22.).ceil()
+    }
+    fn text_area_width(&self) -> f32 {
+        (self.spec.bounds[2] - self.gutter_width()).max(1.)
     }
     fn row_align_x(&self, line: &str) -> f32 {
         if crate::text::resolve_direction(line, self.spec.direction)
             == crate::text::ResolvedDirection::Rtl
         {
-            (self.spec.bounds[2] - self.width(line)).max(0.)
+            (self.text_area_width() - self.width(line)).max(0.)
         } else {
             0.
         }
@@ -166,7 +185,7 @@ impl Editor {
                 == crate::text::ResolvedDirection::Rtl
         {
             let clusters = crate::text::visual_line_with_dir(
-                Default::default(),
+                self.spec.font_family,
                 line,
                 self.spec.font_size,
                 self.spec.direction,
@@ -178,14 +197,19 @@ impl Editor {
         align + pos
     }
     fn line_height(&self) -> f32 {
-        self.spec.font_size * 1.5
+        if self.spec.font_family == crate::text::FontFamily::Mono {
+            (self.spec.font_size * 1.6).round()
+        } else {
+            self.spec.font_size * 1.5
+        }
     }
     fn caret_point(&self) -> [f32; 2] {
         let wrapped = (self.spec.multiline && self.spec.wrap).then(|| {
-            crate::text::wrap_text_ranges(
+            crate::text::wrap_text_ranges_in(
+                self.spec.font_family,
                 self.model.value(),
                 self.spec.font_size,
-                self.spec.bounds[2].max(1.),
+                self.text_area_width(),
             )
         });
         self.caret_point_with_ranges(wrapped.as_deref())
@@ -228,16 +252,64 @@ impl Editor {
             (self.spec.bounds[3] - self.line_height()) * 0.5
         }
     }
+    pub(crate) fn scroll_by(&mut self, dx: f32, dy: f32) -> bool {
+        if !self.spec.multiline {
+            return false;
+        }
+        let lh = self.line_height();
+        let value = self.model.value();
+        let (rows, max_w) = if self.spec.wrap {
+            let wrapped = crate::text::wrap_text_ranges_in(
+                self.spec.font_family,
+                value,
+                self.spec.font_size,
+                self.text_area_width(),
+            );
+            (wrapped.len().max(1), 0.0_f32)
+        } else {
+            let mut count = 0usize;
+            let mut widest = 0.0_f32;
+            for line in value.split('\n') {
+                count += 1;
+                widest = widest.max(self.width(line.strip_suffix('\r').unwrap_or(line)));
+            }
+            (count.max(1), widest + 24.)
+        };
+        let max_x = if self.spec.wrap {
+            0.
+        } else {
+            (max_w - self.text_area_width()).max(0.)
+        };
+        let max_y = (rows as f32 * lh - self.spec.bounds[3] + lh * 0.5).max(0.);
+        let next = [
+            (self.offset[0] + dx).clamp(0., max_x),
+            (self.offset[1] + dy).clamp(0., max_y),
+        ];
+        if (next[0] - self.offset[0]).abs() > 0.01 || (next[1] - self.offset[1]).abs() > 0.01 {
+            self.offset = next;
+            self.manual_scroll = true;
+            self.dirty = true;
+            true
+        } else {
+            false
+        }
+    }
+    pub(crate) fn preserve_scroll_from(&mut self, prev: &Self) {
+        self.offset = prev.offset;
+        self.manual_scroll = prev.manual_scroll;
+    }
     pub(crate) fn hit(&mut self, x: f32, y: f32, extend: bool) {
         if self.spec.multiline && self.spec.wrap {
             self.hit_soft_wrapped(x, y, extend);
             return;
         }
         self.semantic_revision = next_semantic_revision();
+        self.manual_scroll = false;
         self.preferred_x = None;
         self.phase = 0.;
         self.dirty = true;
-        let x = x - self.spec.bounds[0] + self.offset[0];
+        let gutter = self.gutter_width();
+        let x = x - self.spec.bounds[0] - gutter + self.offset[0];
         let row = ((y - self.spec.bounds[1] - self.top() + self.offset[1]) / self.line_height())
             .floor()
             .max(0.) as usize;
@@ -259,14 +331,14 @@ impl Editor {
                 == crate::text::ResolvedDirection::Rtl
         {
             let clusters = crate::text::visual_line_with_dir(
-                Default::default(),
+                self.spec.font_family,
                 line,
                 self.spec.font_size,
                 self.spec.direction,
             );
             crate::text::hit_visual(&clusters, local_x)
         } else {
-            crate::text::hit_grapheme(line, self.spec.font_size, local_x)
+            crate::text::hit_grapheme_in(self.spec.font_family, line, self.spec.font_size, local_x)
         };
         let anchor = if extend {
             self.model.anchor()
@@ -315,6 +387,7 @@ impl Editor {
         let changed = old != (a, c);
         if changed {
             self.semantic_revision = next_semantic_revision();
+            self.manual_scroll = false;
             self.phase = 0.;
             self.preferred_x = None;
             self.dirty = true;
@@ -328,6 +401,7 @@ impl Editor {
         if self.spec.read_only && matches!(key, "Backspace" | "Delete") {
             return true;
         }
+        self.manual_scroll = false;
         self.preferred_x = None;
         self.phase = 0.;
         self.dirty = true;
@@ -377,7 +451,7 @@ impl Editor {
             return false;
         }
         let clusters = crate::text::visual_line_with_dir(
-            Default::default(),
+            self.spec.font_family,
             line,
             self.spec.font_size,
             self.spec.direction,
@@ -432,6 +506,7 @@ impl Editor {
                 }
                 _ => return false,
             }
+            self.manual_scroll = false;
             self.preferred_x = None;
             self.semantic_revision = next_semantic_revision();
             self.clear_preedit();
@@ -480,7 +555,7 @@ impl Editor {
                         self.line_height()
                     };
                 self.hit(
-                    self.spec.bounds[0] + desired - self.offset[0],
+                    self.spec.bounds[0] + self.gutter_width() + desired - self.offset[0],
                     self.spec.bounds[1] + self.top() + y - self.offset[1]
                         + self.line_height() * 0.5,
                     shift,
@@ -497,6 +572,7 @@ impl Editor {
         if !matches!(key, "ArrowUp" | "ArrowDown") {
             self.preferred_x = None;
         }
+        self.manual_scroll = false;
         self.semantic_revision = next_semantic_revision();
         self.clear_preedit();
         true
@@ -506,6 +582,7 @@ impl Editor {
             return;
         }
         self.semantic_revision = next_semantic_revision();
+        self.manual_scroll = false;
         self.preferred_x = None;
         self.dirty = true;
         self.clear_preedit();
@@ -536,7 +613,14 @@ impl Editor {
             self.phase = 0.;
         }
     }
-    fn push_visual_row(&self, ctx: &mut VisualRowContext<'_>, py: f32, start: usize, line: &str) {
+    fn push_visual_row(
+        &self,
+        ctx: &mut VisualRowContext<'_>,
+        py: f32,
+        start: usize,
+        line: &str,
+        in_block_comment: &mut bool,
+    ) {
         let align = self.row_align_x(line);
         let row_rtl = crate::text::has_rtl(line)
             || crate::text::resolve_direction(line, self.spec.direction)
@@ -546,7 +630,7 @@ impl Editor {
             let b = ctx.selection.end.min(start + line.len());
             if row_rtl && a <= b && ctx.selection.end > start {
                 let clusters = crate::text::visual_line_with_dir(
-                    Default::default(),
+                    self.spec.font_family,
                     line,
                     self.spec.font_size,
                     self.spec.direction,
@@ -589,7 +673,45 @@ impl Editor {
                 ));
             }
         }
+        let code_mode = self.spec.syntax == crate::template::SyntaxMode::Code && !row_rtl;
+        let code_spans = if code_mode {
+            Some(tokenize_code_line(line, self.spec.color, in_block_comment))
+        } else {
+            None
+        };
         if py + ctx.lh <= ctx.min_y || py >= ctx.max_y {
+            return;
+        }
+        if let Some(spans) = code_spans {
+            for (range, mut color) in spans {
+                let text = &line[range.clone()];
+                if text.bytes().all(|b| b == b' ') {
+                    continue;
+                }
+                if let Some((_, age)) = self
+                    .fades
+                    .iter()
+                    .find(|(f, _)| f.start < start + range.end && f.end > start + range.start)
+                {
+                    let t = (*age / 220.).clamp(0., 1.);
+                    color[3] = (color[3] as f32 * t * t * (3. - 2. * t)).round() as u8;
+                }
+                ctx.out.push(Content::Text {
+                    bounds: [
+                        ctx.px + align + self.width(&line[..range.start]),
+                        py,
+                        self.width(text),
+                        ctx.lh,
+                    ],
+                    text: Text {
+                        family: self.spec.font_family,
+                        text: text.into(),
+                        font_size: self.spec.font_size,
+                        color,
+                        direction: self.spec.direction,
+                    },
+                });
+            }
             return;
         }
         // A line with right-to-left text is drawn whole: its pieces do not sit at prefix widths.
@@ -597,7 +719,7 @@ impl Editor {
             ctx.out.push(Content::Text {
                 bounds: [ctx.px + align, py, self.width(line), ctx.lh],
                 text: Text {
-                    family: Default::default(),
+                    family: self.spec.font_family,
                     text: line.into(),
                     font_size: self.spec.font_size,
                     color: self.spec.color,
@@ -633,7 +755,7 @@ impl Editor {
                         ctx.lh,
                     ],
                     text: Text {
-                        family: Default::default(),
+                        family: self.spec.font_family,
                         text: text.into(),
                         font_size: self.spec.font_size,
                         color,
@@ -652,22 +774,26 @@ impl Editor {
         let mut out = self.base.clone();
         let [x, y, w, h] = self.spec.bounds;
         let lh = self.line_height();
+        let gutter = self.gutter_width();
+        let text_x = x + gutter;
+        let text_w = (w - gutter).max(1.);
         let wrapped = (self.spec.multiline && self.spec.wrap).then(|| {
-            crate::text::wrap_text_ranges(
+            crate::text::wrap_text_ranges_in(
+                self.spec.font_family,
                 self.model.value(),
                 self.spec.font_size,
-                self.spec.bounds[2].max(1.),
+                text_w,
             )
         });
         let p = self.caret_point_with_ranges(wrapped.as_deref());
-        if focused {
+        if focused && !self.manual_scroll {
             if wrapped.is_some() {
                 self.offset[0] = 0.;
             } else {
                 let pre_extent = self.width(&self.preedit).max(self.preedit_caret_offset());
                 self.offset[0] = self.offset[0]
                     .min(p[0])
-                    .max((p[0] + pre_extent + 2. - w).max(0.));
+                    .max((p[0] + pre_extent + 2. - text_w).max(0.));
             }
             self.offset[1] = self.offset[1].min(p[1]).max((p[1] + lh - h).max(0.));
         }
@@ -677,7 +803,20 @@ impl Editor {
         });
         let value = self.model.value();
         let selection = self.model.selection();
-        let px = x - self.offset[0];
+        let caret = self.model.caret();
+        let active_row = value[..caret].bytes().filter(|&b| b == b'\n').count();
+        if gutter > 0. && focused && selection.is_empty() {
+            let active_py = y + self.top() + active_row as f32 * lh - self.offset[1];
+            if active_py + lh > y && active_py < y + h {
+                out.push(rect(text_x, active_py, text_w, lh, [40, 38, 35, 180]));
+            }
+        }
+        out.push(Content::Clip {
+            bounds: [text_x, y, text_w, h],
+            radius: 0.,
+        });
+        let px = text_x - self.offset[0];
+        let mut in_block_comment = false;
         {
             let mut row_ctx = VisualRowContext {
                 out: &mut out,
@@ -696,6 +835,7 @@ impl Editor {
                         py,
                         byte_range.start,
                         &value[byte_range.clone()],
+                        &mut in_block_comment,
                     );
                 }
             } else {
@@ -708,7 +848,13 @@ impl Editor {
                         line
                     };
                     let py = y + self.top() + row as f32 * lh - self.offset[1];
-                    self.push_visual_row(&mut row_ctx, py, start, line);
+                    self.push_visual_row(
+                        &mut row_ctx,
+                        py,
+                        start,
+                        line,
+                        &mut in_block_comment,
+                    );
                     start += raw_len + 1;
                 }
             }
@@ -717,13 +863,13 @@ impl Editor {
             let align = self.row_align_x(&self.spec.placeholder);
             out.push(Content::Text {
                 bounds: [
-                    x + align,
+                    text_x + align,
                     y + self.top(),
                     self.width(&self.spec.placeholder),
                     lh,
                 ],
                 text: Text {
-                    family: Default::default(),
+                    family: self.spec.font_family,
                     text: self.spec.placeholder.clone(),
                     font_size: self.spec.font_size,
                     color: self.spec.placeholder_color,
@@ -732,7 +878,7 @@ impl Editor {
             });
         }
         if focused {
-            let cx = x + p[0] - self.offset[0];
+            let cx = text_x + p[0] - self.offset[0];
             let cy = y + self.top() + p[1] - self.offset[1];
             let pre = self.width(&self.preedit);
             if !self.preedit.is_empty() {
@@ -745,7 +891,7 @@ impl Editor {
                 out.push(Content::Text {
                     bounds: [cx, cy, pre, lh],
                     text: Text {
-                        family: Default::default(),
+                        family: self.spec.font_family,
                         text: self.preedit.clone(),
                         font_size: self.spec.font_size,
                         color: self.spec.color,
@@ -755,9 +901,45 @@ impl Editor {
                 out.push(rect(cx, cy + lh - 1., pre, 1., self.spec.color));
             }
             let caret_offset = self.preedit_caret_offset();
-            let mut color = self.spec.color;
+            let mut color = if gutter > 0. {
+                [0xe2, 0x9a, 0x5a, 255]
+            } else {
+                self.spec.color
+            };
             color[3] = (color[3] as f32 * self.caret_alpha()).round() as u8;
-            out.push(rect(cx + caret_offset, cy, 1., lh, color));
+            out.push(rect(cx + caret_offset, cy, 1.5, lh, color));
+        }
+        out.push(Content::ClipEnd);
+        if gutter > 0. {
+            out.push(rect(x, y, gutter - 6., h, [27, 26, 24, 255]));
+            let line_count = value.bytes().filter(|&b| b == b'\n').count() + 1;
+            for row in 0..line_count {
+                let py = y + self.top() + row as f32 * lh - self.offset[1];
+                if py + lh <= y || py >= y + h {
+                    continue;
+                }
+                let num_str = (row + 1).to_string();
+                let nw = crate::text::measure_text_in(
+                    crate::text::FontFamily::Mono,
+                    &num_str,
+                    self.spec.font_size,
+                );
+                let color = if focused && row == active_row {
+                    [172, 166, 157, 255]
+                } else {
+                    [109, 105, 98, 255]
+                };
+                out.push(Content::Text {
+                    bounds: [x + (gutter - 12. - nw).max(4.), py, nw, lh],
+                    text: Text {
+                        family: crate::text::FontFamily::Mono,
+                        text: num_str,
+                        font_size: self.spec.font_size,
+                        color,
+                        direction: crate::text::TextDirection::Ltr,
+                    },
+                });
+            }
         }
         out.push(Content::ClipEnd);
         self.dirty = false;
@@ -766,7 +948,8 @@ impl Editor {
     pub(crate) fn caret_rect(&self) -> [f32; 4] {
         let p = self.caret_point();
         [
-            self.spec.bounds[0] + p[0] + self.preedit_caret_offset() - self.offset[0],
+            self.spec.bounds[0] + self.gutter_width() + p[0] + self.preedit_caret_offset()
+                - self.offset[0],
             self.spec.bounds[1] + self.top() + p[1] - self.offset[1],
             1.,
             self.line_height(),
@@ -774,24 +957,27 @@ impl Editor {
     }
     /// Computes visual soft-wrapped lines for this editor's current value constrained by its bounding width.
     pub(crate) fn soft_wrapped_lines(&self) -> Vec<crate::text::SoftWrappedLine> {
-        crate::text::wrap_shaped_text(
+        crate::text::wrap_shaped_text_in(
+            self.spec.font_family,
             self.model.value(),
             self.spec.font_size,
-            self.spec.bounds[2].max(1.),
+            self.text_area_width(),
         )
     }
     /// Hit-tests `(x, y)` in visual soft-wrapped layout coordinates and updates the editor selection/caret.
     pub(crate) fn hit_soft_wrapped(&mut self, x: f32, y: f32, extend: bool) {
         self.semantic_revision = next_semantic_revision();
+        self.manual_scroll = false;
         self.preferred_x = None;
         self.phase = 0.;
         self.dirty = true;
-        let lx = x - self.spec.bounds[0];
+        let lx = x - self.spec.bounds[0] - self.gutter_width();
         let ly = y - self.spec.bounds[1] - self.top() + self.offset[1];
-        let target = crate::text::hit_wrapped_text(
+        let target = crate::text::hit_wrapped_text_in(
+            self.spec.font_family,
             self.model.value(),
             self.spec.font_size,
-            self.spec.bounds[2].max(1.),
+            self.text_area_width(),
             self.line_height(),
             lx,
             ly,
@@ -799,6 +985,252 @@ impl Editor {
         let anchor = if extend { self.model.anchor() } else { target };
         let _ = self.model.set_selection(anchor, target);
     }
+}
+
+fn is_code_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "match"
+            | "foreach"
+            | "yield"
+            | "continue"
+            | "break"
+            | "fn"
+            | "return"
+            | "ret"
+            | "struct"
+            | "trait"
+            | "impl"
+            | "type"
+            | "Self"
+            | "with"
+            | "int"
+            | "f32"
+            | "f64"
+            | "str"
+            | "Geometry"
+            | "in"
+            | "by"
+            | "count"
+            | "where"
+            | "validate"
+            | "param"
+            | "range"
+            | "show"
+            | "module"
+            | "function"
+            | "let"
+            | "each"
+            | "for"
+            | "if"
+            | "else"
+            | "assert"
+            | "echo"
+            | "include"
+            | "use"
+            | "true"
+            | "false"
+            | "undef"
+    )
+}
+
+fn tokenize_code_line(
+    line: &str,
+    default_color: [u8; 4],
+    in_block_comment: &mut bool,
+) -> Vec<(std::ops::Range<usize>, [u8; 4])> {
+    const COMMENT: [u8; 4] = [0x7c, 0x77, 0x6f, 255];
+    const KEYWORD: [u8; 4] = [0x7a, 0xb8, 0xf5, 255];
+    const LITERAL: [u8; 4] = [0x9f, 0xd0, 0xa8, 255];
+    const FUNCTION: [u8; 4] = [0xe6, 0xc0, 0x7b, 255];
+    const PROPERTY: [u8; 4] = [0xeb, 0xb0, 0x67, 255];
+    const OPERATOR: [u8; 4] = [0x9b, 0x96, 0x8e, 255];
+
+    let bytes = line.as_bytes();
+    let len = bytes.len();
+    let mut out: Vec<(std::ops::Range<usize>, [u8; 4])> = Vec::new();
+    let mut push = |range: std::ops::Range<usize>, color: [u8; 4]| {
+        if range.is_empty() {
+            return;
+        }
+        if let Some((prev_range, prev_color)) = out.last_mut() {
+            if *prev_color == color && prev_range.end == range.start {
+                prev_range.end = range.end;
+                return;
+            }
+        }
+        out.push((range, color));
+    };
+
+    let mut i = 0;
+    while i < len {
+        if *in_block_comment {
+            if let Some(rel) = line[i..].find("*/") {
+                let end = i + rel + 2;
+                push(i..end, COMMENT);
+                *in_block_comment = false;
+                i = end;
+            } else {
+                push(i..len, COMMENT);
+                return out;
+            }
+            continue;
+        }
+
+        let b = bytes[i];
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+            push(i..len, COMMENT);
+            break;
+        }
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            if let Some(rel) = line[i + 2..].find("*/") {
+                let end = i + 2 + rel + 2;
+                push(i..end, COMMENT);
+                i = end;
+            } else {
+                *in_block_comment = true;
+                push(i..len, COMMENT);
+                break;
+            }
+            continue;
+        }
+        if b == b'"' {
+            let start = i;
+            i += 1;
+            while i < len {
+                if bytes[i] == b'\\' {
+                    i = (i + 2).min(len);
+                } else if bytes[i] == b'"' {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            let rest = line[i..].trim_start_matches([' ', '\t']);
+            let color = if rest.starts_with(':') {
+                PROPERTY
+            } else {
+                LITERAL
+            };
+            push(start..i, color);
+            continue;
+        }
+        if b.is_ascii_digit() || (b == b'.' && i + 1 < len && bytes[i + 1].is_ascii_digit()) {
+            let start = i;
+            if b == b'.' {
+                i += 1;
+                while i < len && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
+            } else {
+                while i < len && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i < len
+                    && bytes[i] == b'.'
+                    && !(i + 1 < len && bytes[i + 1] == b'.')
+                {
+                    i += 1;
+                    while i < len && bytes[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                }
+            }
+            if i < len && matches!(bytes[i], b'e' | b'E') {
+                let mut exp = i + 1;
+                if exp < len && matches!(bytes[exp], b'+' | b'-') {
+                    exp += 1;
+                }
+                if exp < len && bytes[exp].is_ascii_digit() {
+                    i = exp + 1;
+                    while i < len && bytes[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                }
+            }
+            for unit in ["deg", "rad", "mm", "cm", "in", "m"] {
+                if line[i..].starts_with(unit) {
+                    let after = i + unit.len();
+                    let boundary = after == len
+                        || !(bytes[after].is_ascii_alphanumeric()
+                            || bytes[after] == b'_'
+                            || bytes[after] == b'$');
+                    if boundary {
+                        i = after;
+                        break;
+                    }
+                }
+            }
+            push(start..i, LITERAL);
+            continue;
+        }
+        if b.is_ascii_alphabetic()
+            || b == b'_'
+            || (b == b'$' && i + 1 < len && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_'))
+            || (b == b'@' && i + 1 < len && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_'))
+        {
+            let start = i;
+            i += 1;
+            while i < len && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'_' | b'$')) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            let rest = line[i..].trim_start_matches([' ', '\t']);
+            let prev_non_space = line[..start]
+                .as_bytes()
+                .iter()
+                .rev()
+                .find(|&&c| c != b' ' && c != b'\t')
+                .copied();
+            let is_named_arg = rest.starts_with(':') && !rest.starts_with("::");
+            let color = if word.starts_with('@') || (!is_named_arg && is_code_keyword(word)) {
+                KEYWORD
+            } else if rest.starts_with('(') {
+                FUNCTION
+            } else if ((rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>"))
+                && prev_non_space != Some(b'.'))
+                || (is_named_arg && prev_non_space != Some(b'.'))
+            {
+                PROPERTY
+            } else {
+                default_color
+            };
+            push(start..i, color);
+            continue;
+        }
+        if line[i..].starts_with("..<") {
+            push(i..i + 3, OPERATOR);
+            i += 3;
+            continue;
+        }
+        if line[i..].starts_with("..") || line[i..].starts_with("=>") {
+            push(i..i + 2, OPERATOR);
+            i += 2;
+            continue;
+        }
+        if matches!(
+            b,
+            b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b'!' | b'<' | b'>' | b'?' | b':' | b'&' | b'|' | b'^'
+        ) {
+            let start = i;
+            i += 1;
+            while i < len
+                && matches!(
+                    bytes[i],
+                    b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b'!' | b'<' | b'>' | b'?' | b':' | b'&' | b'|' | b'^'
+                )
+            {
+                i += 1;
+            }
+            push(start..i, OPERATOR);
+            continue;
+        }
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        push(i..i + ch_len, default_color);
+        i += ch_len;
+    }
+    out
 }
 fn rect(x: f32, y: f32, w: f32, h: f32, color: [u8; 4]) -> Content {
     Content::Shape {

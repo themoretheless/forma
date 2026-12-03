@@ -16,10 +16,19 @@ pub struct SoftWrappedLine {
 /// Breaks `text` into visual lines constrained by `max_width` logical pixels, respecting hard line breaks (`\n`, `\r\n`),
 /// UAX #29 / CJK / script word break opportunities, and grapheme-cluster emergency fallback when a single word exceeds `max_width`.
 pub fn wrap_shaped_text(text: &str, font_size: f32, max_width: f32) -> Vec<SoftWrappedLine> {
-    wrap_text_ranges(text, font_size, max_width)
+    wrap_shaped_text_in(FontFamily::Sans, text, font_size, max_width)
+}
+
+pub fn wrap_shaped_text_in(
+    family: FontFamily,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+) -> Vec<SoftWrappedLine> {
+    wrap_text_ranges_in(family, text, font_size, max_width)
         .into_iter()
         .map(|(byte_range, width)| {
-            let mut glyphs = shape_text(&text[byte_range.clone()], font_size);
+            let mut glyphs = shape_text_in(family, &text[byte_range.clone()], font_size);
             for g in &mut glyphs {
                 g.cluster += byte_range.start;
             }
@@ -148,7 +157,19 @@ pub fn hit_wrapped_text(
     x: f32,
     y: f32,
 ) -> usize {
-    let lines = wrap_text_ranges(text, font_size, max_width);
+    hit_wrapped_text_in(FontFamily::Sans, text, font_size, max_width, line_height, x, y)
+}
+
+pub fn hit_wrapped_text_in(
+    family: FontFamily,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    line_height: f32,
+    x: f32,
+    y: f32,
+) -> usize {
+    let lines = wrap_text_ranges_in(family, text, font_size, max_width);
     if lines.is_empty() {
         return 0;
     }
@@ -161,9 +182,9 @@ pub fn hit_wrapped_text(
     let (range, _) = &lines[row.min(lines.len() - 1)];
     let slice = &text[range.clone()];
     let offset = if bidi::has_rtl(slice) {
-        bidi::hit(&bidi::visual_line(FontFamily::Sans, slice, font_size), x)
+        bidi::hit(&bidi::visual_line(family, slice, font_size), x)
     } else {
-        hit_grapheme(slice, font_size, x)
+        hit_grapheme_in(family, slice, font_size, x)
     };
     range.start + offset
 }

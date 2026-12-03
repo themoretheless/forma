@@ -587,13 +587,26 @@ impl Document {
                     crate::text::TextDirection::Rtl => " direction:'rtl';",
                     crate::text::TextDirection::Auto => " direction:'auto';",
                 };
+                let family = font_family(&n.props)?;
+                let family_suffix = match family {
+                    crate::text::FontFamily::Sans => "",
+                    crate::text::FontFamily::Mono => " fontFamily:mono;",
+                    crate::text::FontFamily::SansBold => " fontFamily:'sans-bold';",
+                };
+                let line_numbers = boolean(&n.props, "lineNumbers", false)?;
+                let ln_suffix = if line_numbers { " lineNumbers:true;" } else { "" };
+                let syntax = crate::template::SyntaxMode::parse(&text_ref(&n.props, "syntax", "")?)?;
+                let syn_suffix = match syntax {
+                    crate::template::SyntaxMode::Plain => "",
+                    crate::template::SyntaxMode::Code => " syntax:'code';",
+                };
                 let _ = std::fmt::Write::write_fmt(
                     out,
                     format_args!(
-                        "; color:{}; placeholderColor:{}; fontSize:{}; multiline:{}; readOnly:{}; wrap:{};{dir_suffix} }} ",
+                        "; color:{}; placeholderColor:{}; fontSize:{}; multiline:{}; readOnly:{}; wrap:{};{family_suffix}{ln_suffix}{syn_suffix}{dir_suffix} }} ",
                         text_ref(&n.props, "color", "#ffffff")?,
                         text_ref(&n.props, "placeholderColor", "#999999")?,
-                        num(&n.props, "fontSize", 15.)?,
+                        num(&n.props, "fontSize", num(&n.props, "font.size", 15.)?)?,
                         boolean(&n.props, "multiline", false)?,
                         boolean(&n.props, "readOnly", false)?,
                         boolean(&n.props, "wrap", false)?,

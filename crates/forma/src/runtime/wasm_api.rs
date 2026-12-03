@@ -321,6 +321,7 @@ impl Runtime {
                         && next.spec.multiline == prev.spec.multiline
                     {
                         next.model = prev.model.clone();
+                        next.preserve_scroll_from(prev);
                         next.invalidate_content();
                     }
                 }

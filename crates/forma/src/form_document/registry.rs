@@ -727,6 +727,24 @@ pub const PROPERTIES: &[PropertySpec] = &[
         true,
         false,
     ),
+    prop(
+        "lineNumbers",
+        None,
+        PropertyType::Boolean,
+        InvalidationClass::Paint,
+        BindingCapability::OneWay,
+        true,
+        false,
+    ),
+    prop(
+        "syntax",
+        None,
+        PropertyType::Text,
+        InvalidationClass::Paint,
+        BindingCapability::OneWay,
+        true,
+        false,
+    ),
 ];
 
 /// Finds the canonical registry entry for a property name or its alias.
@@ -894,9 +912,13 @@ const TEXT_INPUT_PROPS: &[&str] = &[
     "placeholderColor",
     "fontSize",
     "font.size",
+    "fontFamily",
+    "font.family",
     "multiline",
     "readOnly",
     "wrap",
+    "lineNumbers",
+    "syntax",
     "disabled",
     "live",
     "direction",

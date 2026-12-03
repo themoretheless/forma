@@ -17,13 +17,26 @@ impl Runtime {
         if self.active_modal_index().is_none()
             && dx.is_finite()
             && dy.is_finite()
-            && self.scroll_area_under_pointer(dx, dy)
         {
-            let pointer_at = self.pointer_at;
-            self.replace_open_popups();
-            self.pointer(-1., -1., 3);
-            self.pointer_at = pointer_at;
-            return;
+            if let Some([px, py]) = self.pointer_at {
+                if let Ok(hit) = usize::try_from(self.hit_index(px, py)) {
+                    if let Some(editor) = self.editors.get_mut(hit).and_then(Option::as_mut) {
+                        if editor.scroll_by(dx, dy) {
+                            let before = self.child_revision();
+                            self.refresh_editors();
+                            self.update_revision(before);
+                            return;
+                        }
+                    }
+                }
+            }
+            if self.scroll_area_under_pointer(dx, dy) {
+                let pointer_at = self.pointer_at;
+                self.replace_open_popups();
+                self.pointer(-1., -1., 3);
+                self.pointer_at = pointer_at;
+                return;
+            }
         }
         // Modal input is isolated from the base scroll container, just as
         // pointer hit testing and keyboard focus are isolated from the base.

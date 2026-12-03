@@ -223,6 +223,7 @@ pub(super) struct FontTable {
     pub(super) line_gap: f32,
 }
 
+#[cfg(test)]
 pub(super) fn font_table() -> &'static FontTable {
     font_table_for(FontFamily::Sans)
 }

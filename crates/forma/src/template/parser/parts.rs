@@ -107,7 +107,8 @@ impl<'a> Parser<'a> {
                 "placeholder" => input.placeholder = self.text_value()?.into_owned(),
                 "color" => input.color = self.color("color")?,
                 "placeholderColor" => input.placeholder_color = self.color("placeholderColor")?,
-                "fontSize" => input.font_size = self.scalar("fontSize", true)?,
+                "fontSize" | "font.size" => input.font_size = self.scalar("fontSize", true)?,
+                "fontFamily" | "font.family" => input.font_family = self.font_family()?,
                 "readOnly" => {
                     let value = self.ident()?;
                     input.read_only = match value.text() {
@@ -131,6 +132,26 @@ impl<'a> Parser<'a> {
                         "false" => false,
                         _ => return Err(self.error("Expected boolean")),
                     };
+                }
+                "lineNumbers" => {
+                    let value = self.ident()?;
+                    input.line_numbers = match value.text() {
+                        "true" => true,
+                        "false" => false,
+                        _ => return Err(self.error("Expected boolean")),
+                    };
+                }
+                "syntax" => {
+                    let raw = match &self.current.kind {
+                        Kind::Ident(s) => {
+                            let s = s.to_string();
+                            self.advance()?;
+                            s
+                        }
+                        Kind::String(_) => self.text_value()?.into_owned(),
+                        _ => return Err(self.error("Unsupported syntax mode")),
+                    };
+                    input.syntax = SyntaxMode::parse(&raw).map_err(|e| self.error(&e))?;
                 }
                 "direction" | "dir" => input.direction = self.text_direction()?,
                 _ => return Err(self.error("Unknown ContentInput property")),

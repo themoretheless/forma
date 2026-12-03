@@ -239,6 +239,8 @@ impl Document {
                     Some(v) => crate::text::TextDirection::parse(&v.text()?)?,
                     None => crate::text::TextDirection::Ltr,
                 };
+                let family = font_family(&n.props)?;
+                let syntax = crate::template::SyntaxMode::parse(&text_ref(&n.props, "syntax", "")?)?;
                 let mut input = crate::template::Input {
                     bounds: [x as f32, y as f32, w as f32, h as f32],
                     value: text_ref(&n.props, "value", "")?.into_owned(),
@@ -248,9 +250,12 @@ impl Document {
                     color: optional_color_prop(&n.props, "color")?.unwrap_or([255; 4]),
                     placeholder_color: optional_color_prop(&n.props, "placeholderColor")?
                         .unwrap_or([150, 150, 150, 255]),
-                    font_size: num(&n.props, "fontSize", 15.)? as f32,
+                    font_size: num(&n.props, "fontSize", num(&n.props, "font.size", 15.)?)? as f32,
+                    font_family: family,
                     multiline: boolean(&n.props, "multiline", false)?,
                     wrap: boolean(&n.props, "wrap", false)?,
+                    line_numbers: boolean(&n.props, "lineNumbers", false)?,
+                    syntax,
                     direction,
                 };
                 if n.props.get("placeholderColor").is_none() {

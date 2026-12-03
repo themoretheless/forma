@@ -635,3 +635,53 @@ fn a_click_in_a_wrapped_hebrew_field_lands_where_the_caret_is_drawn() {
     e.hit(first[0] + 1., first[1] + first[3] * 0.5, false);
     assert_eq!(e.model.caret(), 0);
 }
+
+#[test]
+fn code_editor_mode_highlights_tokens_aligns_gutter_hits_and_scrolls_on_wheel() {
+    let source = "// @rush/1\nparam hole = 38mm range 10mm..100mm\nsun = gear(teeth: 32, herringbone: true)\nshow [sun]\n";
+    let mut e = Editor::new(
+        Input {
+            value: source.into(),
+            multiline: true,
+            wrap: false,
+            font_size: 12.5,
+            font_family: crate::text::FontFamily::Mono,
+            line_numbers: true,
+            syntax: crate::template::SyntaxMode::Code,
+            bounds: [10., 20., 400., 120.],
+            color: [0xe8, 0xe6, 0xe3, 255],
+            ..Input::default()
+        },
+        vec![],
+    )
+    .unwrap();
+    e.reduced_motion(true);
+    let content = e.content(true);
+    let mut colors = Vec::new();
+    for item in &content {
+        if let Content::Text { text, .. } = item {
+            assert_eq!(text.family, crate::text::FontFamily::Mono);
+            colors.push((text.text.clone(), text.color));
+        }
+    }
+    assert!(colors.iter().any(|(t, c)| t.starts_with("// @rush/1") && *c == [0x7c, 0x77, 0x6f, 255]));
+    assert!(colors.iter().any(|(t, c)| t == "param" && *c == [0x7a, 0xb8, 0xf5, 255]));
+    assert!(colors.iter().any(|(t, c)| t == "38mm" && *c == [0x9f, 0xd0, 0xa8, 255]));
+    assert!(colors.iter().any(|(t, c)| t == "gear" && *c == [0xe6, 0xc0, 0x7b, 255]));
+    assert!(colors.iter().any(|(t, c)| t == "teeth" && *c == [0xeb, 0xb0, 0x67, 255]));
+    assert!(colors.iter().any(|(t, c)| t == "5" && *c == [172, 166, 157, 255]));
+
+    // Every character offset on line 2 maps cleanly back via hit-testing with gutter active
+    let line2_start = source.find("param").unwrap();
+    let line2_end = source[line2_start..].find('\n').unwrap() + line2_start;
+    for offset in line2_start..=line2_end {
+        e.model.set_selection(offset, offset).unwrap();
+        let caret = e.caret_rect();
+        e.hit(caret[0], caret[1] + caret[3] * 0.5, false);
+        assert_eq!(e.model.caret(), offset, "mono gutter hit mismatch at {offset}");
+    }
+
+    e.spec.bounds[3] = 50.;
+    assert!(e.scroll_by(0., 20.));
+    assert!((e.offset[1] - 20.).abs() < 0.1);
+}

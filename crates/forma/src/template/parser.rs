@@ -67,6 +67,8 @@ impl SeenFields {
             "link" => 48,
             "live" => 49,
             "direction" | "dir" => 50,
+            "lineNumbers" => 51,
+            "syntax" => 52,
             _ => return None,
         };
         Some(1u64 << index)
