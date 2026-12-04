@@ -45,3 +45,28 @@ sleep 1
 capture clicked
 [[ "$(region demo 8x8+50+125)" != "$(region clicked 8x8+50+125)" ]]
 [[ "$(region demo 8x8+50+235)" == "$(region clicked 8x8+50+235)" ]]
+
+# Run the existing red/green scroll fixture through the installed app and UIKit touch events.
+fixture=crates/forma/tests/fixtures/svet-scroll-viewport
+container=$(xcrun simctl get_app_container "$udid" dev.forma.app data)
+mkdir -p "$container/Documents/scroll"
+cp "$fixture"/{App,Red.component,Green.component}.ui "$container/Documents/scroll/"
+launch_scroll() {
+  xcrun simctl launch --terminate-running-process "$udid" dev.forma.app --platform ios --backend svet "$container/Documents/scroll"
+  sleep 2
+}
+launch_scroll
+capture scroll-before
+axe drag --start-x 30 --start-y 56 --end-x 30 --end-y 34 --udid "$udid"
+sleep 1
+capture scroll-single
+sample=10x6+15+51
+[[ "$(region scroll-before "$sample")" != "$(region scroll-single "$sample")" ]]
+launch_scroll
+capture scroll-reset
+[[ "$(region scroll-before "$sample")" == "$(region scroll-reset "$sample")" ]]
+axe gesture two-finger-swipe -x 30 -y 56 --x2 48 --y2 56 \
+  --end-x 30 --end-y 34 --end-x2 48 --end-y2 34 --udid "$udid"
+sleep 1
+capture scroll-double
+[[ "$(region scroll-single "$sample")" == "$(region scroll-double "$sample")" ]]
