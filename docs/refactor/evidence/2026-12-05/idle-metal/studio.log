@@ -1,18 +1,18 @@
 [
   {
     "name": "tree_collapsed",
-    "medianMs": 0.0006490819999999928
+    "medianMs": 0.001758749999999992
   },
   {
     "name": "tree_expanded",
-    "medianMs": 1.1372333499999996
+    "medianMs": 1.6201249999999987
   },
   {
     "name": "fold_nested",
-    "medianMs": 0.4410566700000004
+    "medianMs": 0.6333220900000004
   },
   {
     "name": "fold_flat",
-    "medianMs": 0.7548758399999997
+    "medianMs": 1.3407133399999998
   }
 ]

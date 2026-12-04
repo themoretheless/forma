@@ -2,31 +2,31 @@
   {
     "count": 1,
     "mode": "one-shot",
-    "medianMs": 0.8811748599999994
+    "medianMs": 0.8714644433333334
   },
   {
     "count": 1,
     "mode": "session",
-    "medianMs": 0.32388764000000037
+    "medianMs": 0.33092013999999986
   },
   {
     "count": 64,
     "mode": "one-shot",
-    "medianMs": 6.165625
+    "medianMs": 7.063374999999996
   },
   {
     "count": 64,
     "mode": "session",
-    "medianMs": 4.714654199999996
+    "medianMs": 5.763179200000013
   },
   {
     "count": 256,
     "mode": "one-shot",
-    "medianMs": 34.88647199999999
+    "medianMs": 27.00293033333325
   },
   {
     "count": 256,
     "mode": "session",
-    "medianMs": 22.939583333333456
+    "medianMs": 25.4770276666668
   }
 ]

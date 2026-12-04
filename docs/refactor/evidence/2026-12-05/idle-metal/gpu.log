@@ -1,26 +1,26 @@
 adapter=AdapterInfo { name: "Apple Paravirtual device", vendor: 4203, device: 410, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "Metal Direct Native Runtime", driver_info: "ASD + UMA + dUMA Accelerated", backend: Metal, subgroup_min_size: 32, subgroup_max_size: 32, transient_saves_memory: true }
 timestamp profiling requested=true; animate=true
 controls=8 warmed scene preparation allocations=0 reallocations=0 requested_bytes=0
-controls=8 memory_architecture=UMA RSS_before=Some(9601024) RSS_after=Some(9666560) process_lifetime_peak_RSS=Some(9666560) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=77824)
-controls=8 RSS samples start/every1000frames=[Some(9601024)]
+controls=8 memory_architecture=UMA RSS_before=Some(9797632) RSS_after=Some(9863168) process_lifetime_peak_RSS=Some(9863168) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=77824)
+controls=8 RSS samples start/every1000frames=[Some(9797632)]
 controls=8 Rust allocations=2602 reallocations=0 requested_bytes=342160 live_before=124846 live_after=125006 live_delta=160 (includes wgpu and timestamp readback; excludes Metal/ObjC allocations)
 controls=8 allocations by phase pointer/draw-submit/wait-readback=[0, 1400, 1202]
-controls=8 frames=200 paint_bytes/frame=12 full_paint_bytes=256 CPU_submit_p50/p95=28.729/36.389ms GPU_samples=200 GPU_p50/p95=Some(28.314375)/Some(35.779125)ms buffer_allocations=0 geometry_uploads=0
+controls=8 frames=200 paint_bytes/frame=12 full_paint_bytes=256 CPU_submit_p50/p95=37.857/41.684ms GPU_samples=200 GPU_p50/p95=Some(37.57375)/Some(41.209084)ms buffer_allocations=0 geometry_uploads=0
 controls=32 warmed scene preparation allocations=0 reallocations=0 requested_bytes=0
-controls=32 memory_architecture=UMA RSS_before=Some(9764864) RSS_after=Some(9764864) process_lifetime_peak_RSS=Some(9814016) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=118272)
-controls=32 RSS samples start/every1000frames=[Some(9764864)]
+controls=32 memory_architecture=UMA RSS_before=Some(9977856) RSS_after=Some(9977856) process_lifetime_peak_RSS=Some(10010624) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=118272)
+controls=32 RSS samples start/every1000frames=[Some(9977856)]
 controls=32 Rust allocations=2600 reallocations=0 requested_bytes=342000 live_before=199878 live_after=199878 live_delta=0 (includes wgpu and timestamp readback; excludes Metal/ObjC allocations)
 controls=32 allocations by phase pointer/draw-submit/wait-readback=[0, 1400, 1200]
-controls=32 frames=200 paint_bytes/frame=12 full_paint_bytes=1024 CPU_submit_p50/p95=30.506/37.618ms GPU_samples=200 GPU_p50/p95=Some(30.098791)/Some(37.199)ms buffer_allocations=0 geometry_uploads=0
+controls=32 frames=200 paint_bytes/frame=12 full_paint_bytes=1024 CPU_submit_p50/p95=35.698/37.721ms GPU_samples=200 GPU_p50/p95=Some(35.361666)/Some(37.40925)ms buffer_allocations=0 geometry_uploads=0
 controls=96 warmed scene preparation allocations=0 reallocations=0 requested_bytes=0
-controls=96 memory_architecture=UMA RSS_before=Some(10043392) RSS_after=Some(10043392) process_lifetime_peak_RSS=Some(10076160) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=176640)
-controls=96 RSS samples start/every1000frames=[Some(10043392)]
+controls=96 memory_architecture=UMA RSS_before=Some(10158080) RSS_after=Some(10158080) process_lifetime_peak_RSS=Some(10190848) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=176640)
+controls=96 RSS samples start/every1000frames=[Some(10158080)]
 controls=96 Rust allocations=2600 reallocations=0 requested_bytes=342000 live_before=455878 live_after=455878 live_delta=0 (includes wgpu and timestamp readback; excludes Metal/ObjC allocations)
 controls=96 allocations by phase pointer/draw-submit/wait-readback=[0, 1400, 1200]
-controls=96 frames=200 paint_bytes/frame=12 full_paint_bytes=3072 CPU_submit_p50/p95=31.415/38.409ms GPU_samples=200 GPU_p50/p95=Some(30.968334)/Some(38.02925)ms buffer_allocations=0 geometry_uploads=0
+controls=96 frames=200 paint_bytes/frame=12 full_paint_bytes=3072 CPU_submit_p50/p95=34.723/36.981ms GPU_samples=200 GPU_p50/p95=Some(34.34925)/Some(36.5895)ms buffer_allocations=0 geometry_uploads=0
 controls=256 warmed scene preparation allocations=0 reallocations=0 requested_bytes=0
-controls=256 memory_architecture=UMA RSS_before=Some(10780672) RSS_after=Some(10780672) process_lifetime_peak_RSS=Some(10862592) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=296448)
-controls=256 RSS samples start/every1000frames=[Some(10780672)]
+controls=256 memory_architecture=UMA RSS_before=Some(10797056) RSS_after=Some(10797056) process_lifetime_peak_RSS=Some(10878976) (UMA: whole process RSS is NOT additive with GPU memory; uma_shared_pool_bytes=296448)
+controls=256 RSS samples start/every1000frames=[Some(10797056)]
 controls=256 Rust allocations=2600 reallocations=0 requested_bytes=342000 live_before=930822 live_after=930822 live_delta=0 (includes wgpu and timestamp readback; excludes Metal/ObjC allocations)
 controls=256 allocations by phase pointer/draw-submit/wait-readback=[0, 1400, 1200]
-controls=256 frames=200 paint_bytes/frame=12 full_paint_bytes=8192 CPU_submit_p50/p95=28.409/33.170ms GPU_samples=200 GPU_p50/p95=Some(27.971)/Some(32.861875)ms buffer_allocations=0 geometry_uploads=0
+controls=256 frames=200 paint_bytes/frame=12 full_paint_bytes=8192 CPU_submit_p50/p95=35.296/37.216ms GPU_samples=200 GPU_p50/p95=Some(34.848791)/Some(36.896959)ms buffer_allocations=0 geometry_uploads=0

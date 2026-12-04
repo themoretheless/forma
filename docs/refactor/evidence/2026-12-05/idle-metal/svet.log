@@ -7,12 +7,12 @@
 > node scripts/build-package.mjs
 
                                                               1000    4000   16000   64000   growth
-1 effect reading N signals: first run, per read               1735     176     220     395   2.2x
-1 effect reading N signals: rerun, per read                    362     221     182     160   0.7x
-1 effect reading N signals twice each: rerun, per read         111     152     176     212   1.9x
-batch of N writes read by 1 effect, per write                  723     294     447     577   2.0x
-N effects on one signal: create, per effect                   1646    1130    1067    1527   1.4x
-N effects on one signal: dispose, per effect                  1019     257     333     355   1.4x
-N computeds on one signal: create + read, per computed        1662     423     499     433   1.0x
-N computeds on one signal: dispose, per computed               347     151     184     192   1.3x
-1 write fanning out to N effects, per effect                   405     353     404     735   2.1x
+1 effect reading N signals: first run, per read                807     183     162     160   0.9x
+1 effect reading N signals: rerun, per read                    102      93     163     104   1.1x
+1 effect reading N signals twice each: rerun, per read         145     138     115     131   1.0x
+batch of N writes read by 1 effect, per write                  843     266     257     332   1.2x
+N effects on one signal: create, per effect                   2380     528     714     680   1.3x
+N effects on one signal: dispose, per effect                   849     259     310     331   1.3x
+N computeds on one signal: create + read, per computed        1627     448     341     468   1.0x
+N computeds on one signal: dispose, per computed               351     140     183     188   1.3x
+1 write fanning out to N effects, per effect                   382     302     412     380   1.3x

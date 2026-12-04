@@ -5,42 +5,42 @@
   "gcExposed": false,
   "samples": [
     {
-      "msPerCompile": 0.9329090000000001,
-      "heapDeltaBytes": 18769368,
-      "rssBytes": 136921088
+      "msPerCompile": 1.6626309160000001,
+      "heapDeltaBytes": 23575952,
+      "rssBytes": 137347072
     },
     {
-      "msPerCompile": 0.8913512500000002,
-      "heapDeltaBytes": 12063248,
-      "rssBytes": 154370048
+      "msPerCompile": 1.4477087499999999,
+      "heapDeltaBytes": 10627264,
+      "rssBytes": 153010176
     },
     {
-      "msPerCompile": 0.823241916,
-      "heapDeltaBytes": 11488608,
-      "rssBytes": 172752896
+      "msPerCompile": 1.4272164160000007,
+      "heapDeltaBytes": 9223160,
+      "rssBytes": 169967616
     },
     {
-      "msPerCompile": 0.904569,
-      "heapDeltaBytes": -19792224,
-      "rssBytes": 172474368
+      "msPerCompile": 1.25790575,
+      "heapDeltaBytes": -24274088,
+      "rssBytes": 170868736
     },
     {
-      "msPerCompile": 1.2313159999999999,
-      "heapDeltaBytes": 5428792,
-      "rssBytes": 172474368
+      "msPerCompile": 1.0627399999999998,
+      "heapDeltaBytes": 18688624,
+      "rssBytes": 170868736
     },
     {
-      "msPerCompile": 1.0184288339999994,
-      "heapDeltaBytes": 6167096,
-      "rssBytes": 173359104
+      "msPerCompile": 1.196214334000001,
+      "heapDeltaBytes": 3628664,
+      "rssBytes": 171278336
     },
     {
-      "msPerCompile": 0.6910639999999993,
-      "heapDeltaBytes": 21052968,
-      "rssBytes": 173867008
+      "msPerCompile": 1.0560448319999995,
+      "heapDeltaBytes": 3442968,
+      "rssBytes": 171753472
     }
   ],
-  "medianMs": 0.904569,
+  "medianMs": 1.25790575,
   "notes": [
     "Seven batches, 500 compiles each after 100 warmups",
     "Heap deltas include temporary garbage; not allocated-byte counts or retained memory",
