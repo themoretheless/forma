@@ -103,7 +103,18 @@ unsafe fn configure_color_attachments(
                     f_set_u64(att, s.set_load_action, 1); // MTLLoadActionLoad
                 }
             }
-            f_set_u64(att, s.set_store_action, store_action(ca.ops.store));
+            if let Some(resolve) = &ca.resolve_target {
+                f_set_obj(att, s.set_resolve_texture, resolve.texture.raw.as_ptr());
+                f_set_u64(att, s.set_resolve_level, resolve.base_mip_level as u64);
+                f_set_u64(att, s.set_resolve_slice, resolve.base_array_layer as u64);
+                let mtl_store = match ca.ops.store {
+                    StoreOp::Store => 3,   // MTLStoreActionStoreAndMultisampleResolve
+                    StoreOp::Discard => 2, // MTLStoreActionMultisampleResolve
+                };
+                f_set_u64(att, s.set_store_action, mtl_store);
+            } else {
+                f_set_u64(att, s.set_store_action, store_action(ca.ops.store));
+            }
         }
     }
 }

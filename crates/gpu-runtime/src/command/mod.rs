@@ -185,6 +185,7 @@ pub(crate) struct ComputeDispatchOp {
 #[derive(Clone)]
 pub(crate) struct OwnedColorAttachment {
     pub(crate) view: TextureView,
+    pub(crate) resolve_target: Option<TextureView>,
     pub(crate) ops: Operations<Color>,
 }
 

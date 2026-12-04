@@ -154,17 +154,78 @@ impl CommandEncoder {
         ComputePass { backend }
     }
 
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    fn valid_metal_resolve_target(
+        &self,
+        ca: &RenderPassColorAttachment<'_>,
+    ) -> Option<TextureView> {
+        let resolve = ca.resolve_target?;
+        let src = &ca.view.texture;
+        let dst = &resolve.texture;
+        let mip_dim = |extent: u32, mip: u32| (extent >> mip.min(31)).max(1);
+        let src_w = mip_dim(src.size.width, ca.view.base_mip_level);
+        let src_h = mip_dim(src.size.height, ca.view.base_mip_level);
+        let dst_w = mip_dim(dst.size.width, resolve.base_mip_level);
+        let dst_h = mip_dim(dst.size.height, resolve.base_mip_level);
+        if src.sample_count <= 1 {
+            self.refuse(
+                "begin_render_pass: resolve_target requires a multisampled color attachment".into(),
+            );
+            return None;
+        }
+        if dst.sample_count != 1 {
+            self.refuse(format!(
+                "begin_render_pass: resolve_target must have sample_count == 1, got {}",
+                dst.sample_count
+            ));
+            return None;
+        }
+        if dst.format != src.format {
+            self.refuse(format!(
+                "begin_render_pass: resolve_target format {:?} does not match attachment format {:?}",
+                dst.format, src.format
+            ));
+            return None;
+        }
+        if !dst.usage.contains(crate::TextureUsages::RENDER_ATTACHMENT) {
+            self.refuse(
+                "begin_render_pass: resolve_target lacks TextureUsages::RENDER_ATTACHMENT".into(),
+            );
+            return None;
+        }
+        if (dst_w, dst_h) != (src_w, src_h) {
+            self.refuse(format!(
+                "begin_render_pass: resolve_target extent {dst_w}x{dst_h} does not match attachment extent {src_w}x{src_h}"
+            ));
+            return None;
+        }
+        Some(resolve.clone())
+    }
+
     pub fn begin_render_pass<'a>(&'a mut self, desc: &RenderPassDescriptor<'_>) -> RenderPass<'a> {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        let validated_resolves: Option<Vec<Option<TextureView>>> =
+            matches!(self.backend, EncoderBackend::Metal { .. }).then(|| {
+                desc.color_attachments
+                    .iter()
+                    .map(|ca| ca.as_ref().and_then(|c| self.valid_metal_resolve_target(c)))
+                    .collect()
+            });
+
         let backend = match &mut self.backend {
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             EncoderBackend::Metal { device, ops, .. } => {
+                let resolves = validated_resolves.unwrap_or_default();
                 let mut color_attachments = device.take_color_atts();
-                color_attachments.extend(desc.color_attachments.iter().map(|ca| {
-                    ca.as_ref().map(|c| OwnedColorAttachment {
-                        view: c.view.clone(),
-                        ops: c.ops,
-                    })
-                }));
+                color_attachments.extend(desc.color_attachments.iter().zip(resolves).map(
+                    |(ca, resolve_target)| {
+                        ca.as_ref().map(|c| OwnedColorAttachment {
+                            view: c.view.clone(),
+                            resolve_target,
+                            ops: c.ops,
+                        })
+                    },
+                ));
                 let depth_stencil_attachment = desc.depth_stencil_attachment.as_ref().map(|d| {
                     Box::new(OwnedDepthAttachment {
                         view: d.view.clone(),

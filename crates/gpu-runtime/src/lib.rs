@@ -675,3 +675,6 @@ mod query_resolve_tests;
 
 #[cfg(all(test, any(target_os = "macos", target_os = "ios")))]
 mod storage_texture_tests;
+
+#[cfg(all(test, any(target_os = "macos", target_os = "ios")))]
+mod msaa_resolve_tests;
