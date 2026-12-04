@@ -14,10 +14,7 @@ impl Runtime {
                 return;
             }
         }
-        if self.active_modal_index().is_none()
-            && dx.is_finite()
-            && dy.is_finite()
-        {
+        if self.active_modal_index().is_none() && dx.is_finite() && dy.is_finite() {
             if let Some([px, py]) = self.pointer_at {
                 if let Ok(hit) = usize::try_from(self.hit_index(px, py)) {
                     if let Some(editor) = self.editors.get_mut(hit).and_then(Option::as_mut) {

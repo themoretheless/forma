@@ -594,8 +594,13 @@ impl Document {
                     crate::text::FontFamily::SansBold => " fontFamily:'sans-bold';",
                 };
                 let line_numbers = boolean(&n.props, "lineNumbers", false)?;
-                let ln_suffix = if line_numbers { " lineNumbers:true;" } else { "" };
-                let syntax = crate::template::SyntaxMode::parse(&text_ref(&n.props, "syntax", "")?)?;
+                let ln_suffix = if line_numbers {
+                    " lineNumbers:true;"
+                } else {
+                    ""
+                };
+                let syntax =
+                    crate::template::SyntaxMode::parse(&text_ref(&n.props, "syntax", "")?)?;
                 let syn_suffix = match syntax {
                     crate::template::SyntaxMode::Plain => "",
                     crate::template::SyntaxMode::Code => " syntax:'code';",

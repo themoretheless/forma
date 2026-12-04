@@ -240,7 +240,8 @@ impl Document {
                     None => crate::text::TextDirection::Ltr,
                 };
                 let family = font_family(&n.props)?;
-                let syntax = crate::template::SyntaxMode::parse(&text_ref(&n.props, "syntax", "")?)?;
+                let syntax =
+                    crate::template::SyntaxMode::parse(&text_ref(&n.props, "syntax", "")?)?;
                 let mut input = crate::template::Input {
                     bounds: [x as f32, y as f32, w as f32, h as f32],
                     value: text_ref(&n.props, "value", "")?.into_owned(),

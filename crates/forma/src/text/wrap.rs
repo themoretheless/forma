@@ -157,7 +157,15 @@ pub fn hit_wrapped_text(
     x: f32,
     y: f32,
 ) -> usize {
-    hit_wrapped_text_in(FontFamily::Sans, text, font_size, max_width, line_height, x, y)
+    hit_wrapped_text_in(
+        FontFamily::Sans,
+        text,
+        font_size,
+        max_width,
+        line_height,
+        x,
+        y,
+    )
 }
 
 pub fn hit_wrapped_text_in(
