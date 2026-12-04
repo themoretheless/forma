@@ -1,15 +1,13 @@
 {
   "mcpServers": {
     "forma": {
-      "command": "cargo",
+      "command": "/Users/themoretheless/Documents/Sources/forma/target/release/forma-mcp",
       "args": [
-        "run",
-        "--quiet",
-        "--release",
-        "--offline",
-        "--manifest-path",
-        "/Users/themoretheless/Documents/Sources/forma/crates/forma-mcp/Cargo.toml"
-      ]
+        "--code-mode"
+      ],
+      "env": {
+        "FORMA_MCP_BRIDGE": "/Users/themoretheless/Documents/Sources/forma/.forma/bridge.json"
+      }
     }
   }
 }
