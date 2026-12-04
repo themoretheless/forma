@@ -530,7 +530,6 @@ impl<A: NativeApp + 'static> ApplicationHandler<HostEvent> for NativeHost<A> {
         if self.window.is_some() {
             return;
         }
-        let (init_w, init_h) = self.shell.initial_viewport(&self.config);
         type CpuWindowSurface = (
             Arc<Window>,
             Option<softbuffer::Surface<Arc<Window>, Arc<Window>>>,
@@ -539,8 +538,12 @@ impl<A: NativeApp + 'static> ApplicationHandler<HostEvent> for NativeHost<A> {
             let mut attrs = Window::default_attributes()
                 .with_visible(false)
                 .with_title(self.config.title.clone())
-                .with_inner_size(LogicalSize::new(init_w, init_h))
                 .with_resizable(self.config.resizable);
+            // UIKit chooses the device bounds, including after rotation.
+            if !cfg!(target_os = "ios") {
+                let (width, height) = self.shell.initial_viewport(&self.config);
+                attrs = attrs.with_inner_size(LogicalSize::new(width, height));
+            }
             #[cfg(target_os = "macos")]
             if self.config.unified_titlebar_height.is_some() {
                 use winit::platform::macos::WindowAttributesExtMacOS;

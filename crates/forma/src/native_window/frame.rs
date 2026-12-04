@@ -33,7 +33,9 @@ impl<A: NativeApp + 'static> NativeHost<A> {
         }
         self.sync_window_title();
         if let Some(window) = &self.window {
-            let _ = window.request_inner_size(LogicalSize::new(w, h));
+            if !cfg!(target_os = "ios") {
+                let _ = window.request_inner_size(LogicalSize::new(w, h));
+            }
             window.request_redraw();
         }
     }
@@ -49,7 +51,9 @@ impl<A: NativeApp + 'static> NativeHost<A> {
         }
         self.sync_window_title();
         if let Some(window) = &self.window {
-            let _ = window.request_inner_size(LogicalSize::new(w, h));
+            if !cfg!(target_os = "ios") {
+                let _ = window.request_inner_size(LogicalSize::new(w, h));
+            }
             window.request_redraw();
         }
     }
