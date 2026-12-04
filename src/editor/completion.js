@@ -14,9 +14,11 @@ const properties = {
   Scroll: words('key width height padding gap x y'),
   Modal: words('key x y width height backdrop dismiss open dismissed'),
   Rectangle: words('key width height radius background cell row column transition'),
-  Text: words('key text color fontSize width height cell row column transition'),
+  Text: words(
+    'key text runs color fontSize fontFamily fontWeight wrap direction width height cell row column transition',
+  ),
   TextInput: words(
-    'key value placeholder placeholderColor color fontSize multiline width height transition',
+    'key value label placeholder placeholderColor color fontSize fontFamily multiline wrap readOnly lineNumbers syntax direction width height transition',
   ),
   Image: words('key source color width height cell row column'),
   Badge: words('key text tone color background fontSize radius width height'),

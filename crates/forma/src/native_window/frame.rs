@@ -136,8 +136,8 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                     app.inspect(&mut |runtime| {
                         animating = runtime.is_animating();
                         presentation =
-                            gpu.draw_with_underlay(runtime, &window, |d, q, t, f, w, h, s| {
-                                app.draw_gpu_underlay(d, q, t, f, w, h, s)
+                            gpu.draw_with_underlay(runtime, &window, |d, q, t, f, vp| {
+                                app.draw_gpu_underlay(d, q, t, f, vp)
                             });
                     })?;
                 }

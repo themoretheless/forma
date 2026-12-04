@@ -232,15 +232,51 @@ export function renderHtmlPreview({
       if (n.type === 'ProgressBar' && (k === 'value' || k === 'fill')) continue;
       if (n.type === 'Slider' && (k === 'min' || k === 'max' || k === 'step')) continue;
       if (k === 'fontFamily' || k === 'font.family') {
-        if (n.type !== 'Text' || (x !== 'sans' && x !== 'mono'))
-          throw Error("Text.fontFamily ожидает 'sans' или 'mono'");
+        const owner = n.type === 'TextInput' ? 'TextInput' : 'Text';
+        if ((n.type !== 'Text' && n.type !== 'TextInput') || (x !== 'sans' && x !== 'mono'))
+          throw Error(`${owner}.fontFamily ожидает 'sans' или 'mono'`);
         if (x === 'mono') el.style.fontFamily = 'ui-monospace, monospace';
         continue;
       }
       if (k === 'wrap') {
-        if (n.type !== 'Text' || typeof x !== 'boolean')
-          throw Error('Text.wrap ожидает true или false');
-        el.style.whiteSpace = x ? 'pre-wrap' : 'pre';
+        const owner = n.type === 'TextInput' ? 'TextInput' : 'Text';
+        if ((n.type !== 'Text' && n.type !== 'TextInput') || typeof x !== 'boolean')
+          throw Error(`${owner}.wrap ожидает true или false`);
+        if (n.type === 'Text') el.style.whiteSpace = x ? 'pre-wrap' : 'pre';
+        else if (multiline) el.wrap = x ? 'soft' : 'off';
+        continue;
+      }
+      if (k === 'readOnly') {
+        if (n.type !== 'TextInput' || typeof x !== 'boolean')
+          throw Error('TextInput.readOnly ожидает true или false');
+        el.readOnly = x;
+        continue;
+      }
+      if (k === 'lineNumbers') {
+        if (n.type !== 'TextInput' || typeof x !== 'boolean')
+          throw Error('TextInput.lineNumbers ожидает true или false');
+        el.dataset.lineNumbers = String(x);
+        continue;
+      }
+      if (k === 'syntax') {
+        const mode = String(x ?? '').trim();
+        if (n.type !== 'TextInput' || !['', 'none', 'plain', 'code', 'scad', 'rush'].includes(mode))
+          throw Error("TextInput.syntax ожидает 'none' или 'code'");
+        el.dataset.syntax = mode === 'code' || mode === 'scad' || mode === 'rush' ? 'code' : 'none';
+        continue;
+      }
+      if (k === 'label') {
+        if (n.type !== 'TextInput') throw Error('Свойство label пока не поддерживается');
+        if (x) el.ariaLabel = String(x);
+        continue;
+      }
+      if (k === 'direction' || k === 'dir') {
+        if (
+          (n.type !== 'Text' && n.type !== 'TextInput') ||
+          (x !== 'ltr' && x !== 'rtl' && x !== 'auto')
+        )
+          throw Error(`${n.type}.direction ожидает 'ltr', 'rtl' или 'auto'`);
+        el.dir = x;
         continue;
       }
       if (k === 'clip') {

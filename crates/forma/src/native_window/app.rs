@@ -40,9 +40,7 @@ pub trait NativeApp {
         _queue: &wgpu::Queue,
         _target: &wgpu::TextureView,
         _format: wgpu::TextureFormat,
-        _width: u32,
-        _height: u32,
-        _scale: f32,
+        _viewport: crate::gpu::Viewport,
     ) -> Result<bool, String> {
         Ok(false)
     }

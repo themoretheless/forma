@@ -13,11 +13,12 @@ const BUILTIN_TEXT: &str = r#"component Text {
 }"#;
 
 const BUILTIN_TEXT_INPUT: &str = r#"component TextInput {
-  width: 240; height: 38; value: ''; placeholder: ''; multiline: false;
+  width: 240; height: 38; value: ''; label: ''; placeholder: ''; multiline: false;
+  wrap: false; readOnly: false; fontFamily: 'sans'; lineNumbers: false; syntax: 'none'; direction: 'ltr';
   text: props.value; fontSize: 15; color: #ffffff; placeholderColor: #999999;
   background: #00000000; borderWidth: 0; radius: 0;
   Rectangle { background: props.background;
-    TextInput { forward props { value, placeholder, multiline, fontSize, color, placeholderColor }; }
+    TextInput { forward props { value, label, placeholder, multiline, wrap, readOnly, fontSize, fontFamily, lineNumbers, syntax, color, placeholderColor, direction }; }
     PointerArea { clicked -> events.clicked(); }
   }
 }"#;
@@ -155,10 +156,22 @@ pub(crate) fn content_props_for(kind: &str) -> Option<&'static [&'static str]> {
             "transition",
             "value",
             "placeholder",
+            "label",
             "color",
             "placeholderColor",
             "fontSize",
+            "font.size",
+            "fontFamily",
+            "font.family",
             "multiline",
+            "readOnly",
+            "wrap",
+            "lineNumbers",
+            "syntax",
+            "disabled",
+            "live",
+            "direction",
+            "dir",
         ],
         "Text" => &[
             "key",
@@ -175,12 +188,18 @@ pub(crate) fn content_props_for(kind: &str) -> Option<&'static [&'static str]> {
             "maxHeight",
             "transition",
             "text",
+            "runs",
             "color",
             "fontSize",
             "font.size",
             "fontFamily",
             "font.family",
+            "fontWeight",
+            "font.weight",
             "wrap",
+            "live",
+            "direction",
+            "dir",
         ],
         "Image" => &[
             "key",

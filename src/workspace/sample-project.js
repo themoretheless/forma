@@ -161,9 +161,16 @@ component SearchWindow {
     width: 456;
     height: 42;
     value: '';
+    label: '';
     placeholder: '';
     padding: 12;
     multiline: false;
+    wrap: false;
+    readOnly: false;
+    fontFamily: 'sans';
+    lineNumbers: false;
+    syntax: 'none';
+    direction: 'ltr';
     text: props.value;
     fontSize: 15;
     color: #e8edf7;
@@ -199,7 +206,7 @@ component SearchWindow {
         Frame {
             padding: props.padding;
             TextInput {
-                forward props { value, placeholder, multiline, fontSize, color, placeholderColor };
+                forward props { value, label, placeholder, multiline, wrap, readOnly, fontSize, fontFamily, lineNumbers, syntax, color, placeholderColor, direction };
             }
         }
 

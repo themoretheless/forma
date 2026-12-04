@@ -319,6 +319,28 @@ test('text takes a monospace family and a wrapping mode, and rejects other value
   );
 });
 
+test('TextInput accepts code-editor properties in HTML preview and rejects invalid values', t => {
+  const input = body => render(t, `component Demo { Frame { TextInput { ${body} } } }`).children[0];
+  const code = input(
+    "multiline: true; wrap: true; readOnly: true; fontFamily: 'mono'; lineNumbers: true; syntax: 'code'; label: 'Код'; direction: 'ltr';",
+  );
+  assert.equal(code.tagName, 'TEXTAREA');
+  assert.equal(code.style.fontFamily, 'ui-monospace, monospace');
+  assert.equal(code.wrap, 'soft');
+  assert.equal(code.readOnly, true);
+  assert.equal(code.dataset.lineNumbers, 'true');
+  assert.equal(code.dataset.syntax, 'code');
+  assert.equal(code.ariaLabel, 'Код');
+  assert.equal(code.dir, 'ltr');
+
+  assert.throws(
+    () => input("fontFamily: 'serif';"),
+    /TextInput\.fontFamily ожидает 'sans' или 'mono'/,
+  );
+  assert.throws(() => input("syntax: 'xml';"), /TextInput\.syntax ожидает 'none' или 'code'/);
+  assert.throws(() => input('lineNumbers: 1;'), /TextInput\.lineNumbers ожидает true или false/);
+});
+
 test('a slider is a range input on the scale its properties give', t => {
   const slider = body =>
     render(t, `component Demo { state level: Number = 40; Frame { Slider { ${body} } } }`, {

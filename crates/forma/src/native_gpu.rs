@@ -106,7 +106,7 @@ impl GpuWindow {
         scene: &impl crate::display_list::RenderScene,
         window: &Window,
     ) -> Result<Presentation, String> {
-        self.draw_with_underlay(scene, window, |_, _, _, _, _, _, _| Ok(false))
+        self.draw_with_underlay(scene, window, |_, _, _, _, _| Ok(false))
     }
 
     pub fn draw_with_underlay(
@@ -118,9 +118,7 @@ impl GpuWindow {
             &wgpu::Queue,
             &wgpu::TextureView,
             wgpu::TextureFormat,
-            u32,
-            u32,
-            f32,
+            crate::gpu::Viewport,
         ) -> Result<bool, String>,
     ) -> Result<Presentation, String> {
         let size = window.inner_size();
@@ -157,16 +155,14 @@ impl GpuWindow {
         let target_size = frame.texture.size();
         let scale = window.scale_factor() as f32;
         let view = frame.texture.create_view(&Default::default());
+        let viewport = crate::gpu::Viewport::new(target_size.width, target_size.height, scale);
         let has_underlay = underlay(
             &self.renderer.device,
             &self.renderer.queue,
             &view,
             self.config.format,
-            target_size.width,
-            target_size.height,
-            scale,
+            viewport,
         )?;
-        let viewport = crate::gpu::Viewport::new(target_size.width, target_size.height, scale);
         if has_underlay {
             self.renderer.draw_overlay(scene, &view, viewport)?;
         } else {

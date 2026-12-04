@@ -115,6 +115,19 @@ fn generates_row_grid_submitted_native_app_and_override_forms() {
             .contains(".on_submitted(move |event| handler(SubmitSentEvent")
     );
     assert!(submit.rust.contains("vm.send();"));
+
+    files.insert(
+        "components/CodeBox.ui".into(),
+        "component CodeBox { width: 320; height: 140; prop code: String = ''; Rectangle { TextInput { value: props.code; label: 'Editor'; multiline: true; wrap: true; readOnly: true; fontFamily: 'mono'; lineNumbers: true; syntax: 'code'; direction: 'ltr'; } } }".into(),
+    );
+    files.insert(
+        "ui/CodeForm.ui".into(),
+        "component CodeForm { contextType: 'crate::Vm'; Column { width: 360; height: 260; gap: 8; TextInput { key: 'inlineEditor'; value <-> state.source; multiline: true; wrap: false; readOnly: false; fontFamily: 'mono'; lineNumbers: true; syntax: 'code'; } CodeBox { code: state.source; } } }".into(),
+    );
+    let code_form = generate_form(&files, "ui/CodeForm.ui", &GenerateOptions::default()).unwrap();
+    assert!(code_form.rust.contains("r#\"lineNumbers\"#.into()"));
+    assert!(code_form.rust.contains("r#\"syntax\"#.into()"));
+    assert!(code_form.rust.contains("r#\"fontFamily\"#.into()"));
 }
 
 #[test]

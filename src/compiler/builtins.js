@@ -27,11 +27,12 @@ export const builtinSources = {
     }
   }`,
   TextInput: `component TextInput {
-    width: 240; height: 38; value: ''; placeholder: ''; multiline: false;
+    width: 240; height: 38; value: ''; label: ''; placeholder: ''; multiline: false;
+    wrap: false; readOnly: false; fontFamily: 'sans'; lineNumbers: false; syntax: 'none'; direction: 'ltr';
     text: props.value; fontSize: 15; color: #ffffff; placeholderColor: #999999;
     background: #00000000; borderWidth: 0; radius: 0;
     Rectangle { background: props.background;
-      TextInput { forward props { value, placeholder, multiline, fontSize, color, placeholderColor }; }
+      TextInput { forward props { value, label, placeholder, multiline, wrap, readOnly, fontSize, fontFamily, lineNumbers, syntax, color, placeholderColor, direction }; }
       PointerArea { clicked -> events.clicked(); }
     }
   }`,

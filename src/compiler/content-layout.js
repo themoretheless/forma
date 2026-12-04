@@ -49,13 +49,23 @@ export function gap(p) {
   if (a.length !== 2) throw Error('gap: один или два размера');
   return a.map(v => num(v, 'gap'));
 }
-// Primary face of a passive Text: 'sans' (default) or 'mono'.
-export function fontFamily(p) {
+// Primary face of a Text or TextInput: 'sans' (default) or 'mono'.
+export function fontFamily(p, owner = 'Text') {
   const family = p.fontFamily ?? p['font.family'] ?? 'sans';
   if (family !== 'sans' && family !== 'mono')
-    throw Error("Text.fontFamily ожидает 'sans' или 'mono'");
+    throw Error(`${owner}.fontFamily ожидает 'sans' или 'mono'`);
   return family;
 }
+export function syntaxMode(p) {
+  const raw = String(p.syntax ?? '').trim();
+  if (!raw || raw === 'none' || raw === 'plain') return 'none';
+  if (raw === 'code' || raw === 'scad' || raw === 'rush') return 'code';
+  throw Error("TextInput.syntax ожидает 'none' или 'code'");
+}
+const checkBool = (v, label) => {
+  if (v !== undefined && typeof v !== 'boolean') throw Error(`${label} ожидает boolean`);
+  return Boolean(v);
+};
 // The default family stays implicit so existing scenes compile to the same text.
 export const familyField = family => (family === 'sans' ? '' : ` fontFamily: ${family};`);
 export function wrapLines(text, fontSize, maxWidth, metrics, family = 'sans') {
@@ -106,7 +116,8 @@ export function natural(n, axis, metrics) {
     if (!Number.isFinite(size) || size < 0) throw Error('Некорректные метрики текста');
     return size;
   }
-  if (n.type === 'TextInput') return axis === 0 ? 80 : Number(p.fontSize ?? 15) * 1.5;
+  if (n.type === 'TextInput')
+    return axis === 0 ? 80 : num(p.fontSize ?? p['font.size'] ?? 15, 'fontSize') * 1.5;
   if (n.type === 'Image') return 20;
   if (n.type === 'Rectangle')
     return Math.max(
@@ -315,10 +326,25 @@ export function flatten(n, box, files, output, metrics) {
   }
   if (n.children?.length) throw Error(`${n.type} не принимает дочерние элементы`);
   if (n.type === 'TextInput') {
-    const dir = String(p.direction ?? p.dir ?? 'ltr').trim() || 'ltr';
-    const dirField = dir !== 'ltr' ? ` direction: ${literal(dir)};` : '';
+    const multiline = checkBool(p.multiline, 'TextInput.multiline'),
+      readOnly = checkBool(p.readOnly, 'TextInput.readOnly'),
+      wrap = checkBool(p.wrap, 'TextInput.wrap'),
+      lineNumbers = checkBool(p.lineNumbers, 'TextInput.lineNumbers'),
+      family = fontFamily(p, 'TextInput'),
+      syntax = syntaxMode(p),
+      label = String(p.label ?? ''),
+      fontSize = num(p.fontSize ?? p['font.size'] ?? 15, 'fontSize'),
+      dir = String(p.direction ?? p.dir ?? 'ltr').trim() || 'ltr';
+    if (dir !== 'ltr' && dir !== 'rtl' && dir !== 'auto')
+      throw Error("TextInput.direction ожидает 'ltr', 'rtl' или 'auto'");
+    const labelField = label ? ` label: ${literal(label)};` : '',
+      readOnlyField = readOnly ? ' readOnly: true;' : '',
+      wrapField = wrap ? ' wrap: true;' : '',
+      lnField = lineNumbers ? ' lineNumbers: true;' : '',
+      syntaxField = syntax === 'code' ? ` syntax: ${literal('code')};` : '',
+      dirField = dir !== 'ltr' ? ` direction: ${literal(dir)};` : '';
     output.push(
-      `ContentInput { x: ${x}; y: ${y}; width: ${w}; height: ${h}; value: ${literal(String(p.value ?? ''))}; placeholder: ${literal(String(p.placeholder ?? ''))}; color: ${literal(p.color ?? { expr: '#ffffff' })}; placeholderColor: ${literal(p.placeholderColor ?? { expr: '#999999' })}; fontSize: ${num(p.fontSize ?? 15, 'fontSize')}; multiline: ${Boolean(p.multiline)};${dirField} }`,
+      `ContentInput { x: ${x}; y: ${y}; width: ${w}; height: ${h}; value: ${literal(String(p.value ?? ''))};${labelField} placeholder: ${literal(String(p.placeholder ?? ''))}; color: ${literal(p.color ?? { expr: '#ffffff' })}; placeholderColor: ${literal(p.placeholderColor ?? { expr: '#999999' })}; fontSize: ${fontSize}; multiline: ${multiline};${readOnlyField}${wrapField}${familyField(family)}${lnField}${syntaxField}${dirField} }`,
     );
     return;
   }

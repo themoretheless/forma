@@ -1208,8 +1208,7 @@ fn tokenize_code_line(
             }
             let word = &line[start..i];
             let rest = line[i..].trim_start_matches([' ', '\t']);
-            let prev_non_space = line[..start]
-                .as_bytes()
+            let prev_non_space = line.as_bytes()[..start]
                 .iter()
                 .rev()
                 .find(|&&c| c != b' ' && c != b'\t')
