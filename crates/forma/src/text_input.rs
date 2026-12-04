@@ -156,12 +156,9 @@ impl Editor {
         }
         let line_count = self.model.value().bytes().filter(|&b| b == b'\n').count() + 1;
         let digits = line_count.max(10).ilog10() as usize + 1;
-        let ch_w = crate::text::measure_text_in(
-            crate::text::FontFamily::Mono,
-            "8",
-            self.spec.font_size,
-        )
-        .max(7.);
+        let ch_w =
+            crate::text::measure_text_in(crate::text::FontFamily::Mono, "8", self.spec.font_size)
+                .max(7.);
         (digits as f32 * ch_w + 22.).ceil()
     }
     fn text_area_width(&self) -> f32 {
@@ -606,7 +603,10 @@ impl Editor {
                 }
             }
             let _ = self.model.insert_graphemes(&clean);
-            if !self.reduced && !clean.is_empty() {
+            if !self.reduced
+                && self.spec.syntax != crate::template::SyntaxMode::Code
+                && !clean.is_empty()
+            {
                 self.fades
                     .push((selected.start..selected.start + clean.len(), 0.));
             }
@@ -683,34 +683,70 @@ impl Editor {
             return;
         }
         if let Some(spans) = code_spans {
-            for (range, mut color) in spans {
+            for (range, color) in spans {
                 let text = &line[range.clone()];
                 if text.bytes().all(|b| b == b' ') {
                     continue;
                 }
-                if let Some((_, age)) = self
-                    .fades
-                    .iter()
-                    .find(|(f, _)| f.start < start + range.end && f.end > start + range.start)
-                {
-                    let t = (*age / 220.).clamp(0., 1.);
-                    color[3] = (color[3] as f32 * t * t * (3. - 2. * t)).round() as u8;
+                if self.fades.is_empty() {
+                    ctx.out.push(Content::Text {
+                        bounds: [
+                            ctx.px + align + self.width(&line[..range.start]),
+                            py,
+                            self.width(text),
+                            ctx.lh,
+                        ],
+                        text: Text {
+                            family: self.spec.font_family,
+                            text: text.into(),
+                            font_size: self.spec.font_size,
+                            color,
+                            direction: self.spec.direction,
+                        },
+                    });
+                    continue;
                 }
-                ctx.out.push(Content::Text {
-                    bounds: [
-                        ctx.px + align + self.width(&line[..range.start]),
-                        py,
-                        self.width(text),
-                        ctx.lh,
-                    ],
-                    text: Text {
-                        family: self.spec.font_family,
-                        text: text.into(),
-                        font_size: self.spec.font_size,
-                        color,
-                        direction: self.spec.direction,
-                    },
-                });
+                let mut cuts = vec![range.start, range.end];
+                for (f, _) in &self.fades {
+                    let fs = f.start.saturating_sub(start).clamp(range.start, range.end);
+                    let fe = f.end.saturating_sub(start).clamp(range.start, range.end);
+                    if fs < fe {
+                        cuts.push(fs);
+                        cuts.push(fe);
+                    }
+                }
+                cuts.sort_unstable();
+                cuts.dedup();
+                for run in cuts.windows(2) {
+                    let sub = &line[run[0]..run[1]];
+                    if sub.bytes().all(|b| b == b' ') {
+                        continue;
+                    }
+                    let mut run_color = color;
+                    if let Some((_, age)) = self
+                        .fades
+                        .iter()
+                        .find(|(f, _)| f.contains(&(start + run[0])))
+                    {
+                        let t = (*age / 220.).clamp(0., 1.);
+                        run_color[3] = (run_color[3] as f32 * t * t * (3. - 2. * t)).round() as u8;
+                    }
+                    ctx.out.push(Content::Text {
+                        bounds: [
+                            ctx.px + align + self.width(&line[..run[0]]),
+                            py,
+                            self.width(sub),
+                            ctx.lh,
+                        ],
+                        text: Text {
+                            family: self.spec.font_family,
+                            text: sub.into(),
+                            font_size: self.spec.font_size,
+                            color: run_color,
+                            direction: self.spec.direction,
+                        },
+                    });
+                }
             }
             return;
         }
@@ -848,13 +884,7 @@ impl Editor {
                         line
                     };
                     let py = y + self.top() + row as f32 * lh - self.offset[1];
-                    self.push_visual_row(
-                        &mut row_ctx,
-                        py,
-                        start,
-                        line,
-                        &mut in_block_comment,
-                    );
+                    self.push_visual_row(&mut row_ctx, py, start, line, &mut in_block_comment);
                     start += raw_len + 1;
                 }
             }
@@ -1127,10 +1157,7 @@ fn tokenize_code_line(
                 while i < len && bytes[i].is_ascii_digit() {
                     i += 1;
                 }
-                if i < len
-                    && bytes[i] == b'.'
-                    && !(i + 1 < len && bytes[i + 1] == b'.')
-                {
+                if i < len && bytes[i] == b'.' && !(i + 1 < len && bytes[i + 1] == b'.') {
                     i += 1;
                     while i < len && bytes[i].is_ascii_digit() {
                         i += 1;
@@ -1167,8 +1194,12 @@ fn tokenize_code_line(
         }
         if b.is_ascii_alphabetic()
             || b == b'_'
-            || (b == b'$' && i + 1 < len && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_'))
-            || (b == b'@' && i + 1 < len && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_'))
+            || (b == b'$'
+                && i + 1 < len
+                && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_'))
+            || (b == b'@'
+                && i + 1 < len
+                && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_'))
         {
             let start = i;
             i += 1;
@@ -1188,7 +1219,9 @@ fn tokenize_code_line(
                 KEYWORD
             } else if rest.starts_with('(') {
                 FUNCTION
-            } else if ((rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>"))
+            } else if ((rest.starts_with('=')
+                && !rest.starts_with("==")
+                && !rest.starts_with("=>"))
                 && prev_non_space != Some(b'.'))
                 || (is_named_arg && prev_non_space != Some(b'.'))
             {
@@ -1211,14 +1244,38 @@ fn tokenize_code_line(
         }
         if matches!(
             b,
-            b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b'!' | b'<' | b'>' | b'?' | b':' | b'&' | b'|' | b'^'
+            b'+' | b'-'
+                | b'*'
+                | b'/'
+                | b'%'
+                | b'='
+                | b'!'
+                | b'<'
+                | b'>'
+                | b'?'
+                | b':'
+                | b'&'
+                | b'|'
+                | b'^'
         ) {
             let start = i;
             i += 1;
             while i < len
                 && matches!(
                     bytes[i],
-                    b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b'!' | b'<' | b'>' | b'?' | b':' | b'&' | b'|' | b'^'
+                    b'+' | b'-'
+                        | b'*'
+                        | b'/'
+                        | b'%'
+                        | b'='
+                        | b'!'
+                        | b'<'
+                        | b'>'
+                        | b'?'
+                        | b':'
+                        | b'&'
+                        | b'|'
+                        | b'^'
                 )
             {
                 i += 1;

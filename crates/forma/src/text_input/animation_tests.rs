@@ -664,12 +664,36 @@ fn code_editor_mode_highlights_tokens_aligns_gutter_hits_and_scrolls_on_wheel() 
             colors.push((text.text.clone(), text.color));
         }
     }
-    assert!(colors.iter().any(|(t, c)| t.starts_with("// @rush/1") && *c == [0x7c, 0x77, 0x6f, 255]));
-    assert!(colors.iter().any(|(t, c)| t == "param" && *c == [0x7a, 0xb8, 0xf5, 255]));
-    assert!(colors.iter().any(|(t, c)| t == "38mm" && *c == [0x9f, 0xd0, 0xa8, 255]));
-    assert!(colors.iter().any(|(t, c)| t == "gear" && *c == [0xe6, 0xc0, 0x7b, 255]));
-    assert!(colors.iter().any(|(t, c)| t == "teeth" && *c == [0xeb, 0xb0, 0x67, 255]));
-    assert!(colors.iter().any(|(t, c)| t == "5" && *c == [172, 166, 157, 255]));
+    assert!(
+        colors
+            .iter()
+            .any(|(t, c)| t.starts_with("// @rush/1") && *c == [0x7c, 0x77, 0x6f, 255])
+    );
+    assert!(
+        colors
+            .iter()
+            .any(|(t, c)| t == "param" && *c == [0x7a, 0xb8, 0xf5, 255])
+    );
+    assert!(
+        colors
+            .iter()
+            .any(|(t, c)| t == "38mm" && *c == [0x9f, 0xd0, 0xa8, 255])
+    );
+    assert!(
+        colors
+            .iter()
+            .any(|(t, c)| t == "gear" && *c == [0xe6, 0xc0, 0x7b, 255])
+    );
+    assert!(
+        colors
+            .iter()
+            .any(|(t, c)| t == "teeth" && *c == [0xeb, 0xb0, 0x67, 255])
+    );
+    assert!(
+        colors
+            .iter()
+            .any(|(t, c)| t == "5" && *c == [172, 166, 157, 255])
+    );
 
     // Every character offset on line 2 maps cleanly back via hit-testing with gutter active
     let line2_start = source.find("param").unwrap();
@@ -678,10 +702,49 @@ fn code_editor_mode_highlights_tokens_aligns_gutter_hits_and_scrolls_on_wheel() 
         e.model.set_selection(offset, offset).unwrap();
         let caret = e.caret_rect();
         e.hit(caret[0], caret[1] + caret[3] * 0.5, false);
-        assert_eq!(e.model.caret(), offset, "mono gutter hit mismatch at {offset}");
+        assert_eq!(
+            e.model.caret(),
+            offset,
+            "mono gutter hit mismatch at {offset}"
+        );
     }
 
     e.spec.bounds[3] = 50.;
     assert!(e.scroll_by(0., 20.));
     assert!((e.offset[1] - 20.).abs() < 0.1);
+}
+
+#[test]
+fn code_editor_mode_renders_typed_characters_immediately_without_token_blink() {
+    let mut e = Editor::new(
+        Input {
+            value: "вапвпп".into(),
+            multiline: true,
+            wrap: false,
+            font_size: 12.5,
+            font_family: crate::text::FontFamily::Mono,
+            line_numbers: true,
+            syntax: crate::template::SyntaxMode::Code,
+            bounds: [0., 0., 400., 120.],
+            color: [0xe8, 0xe6, 0xe3, 255],
+            ..Input::default()
+        },
+        vec![],
+    )
+    .unwrap();
+    // Even with reduced_motion = false (default), typing into a code editor must not
+    // zero out the alpha of the whole token/line on insertion.
+    for ch in ["в", "а", "п"] {
+        e.insert(ch);
+        let content = e.content(true);
+        let typed = content
+            .iter()
+            .find_map(|item| match item {
+                Content::Text { text, .. } if text.text.starts_with("вап") => Some(text),
+                _ => None,
+            })
+            .expect("typed line text run");
+        assert_eq!(typed.color[3], 255, "code token blinked on insert of {ch}");
+    }
+    assert!(e.fades.is_empty());
 }
