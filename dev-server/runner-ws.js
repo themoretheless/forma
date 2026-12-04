@@ -90,8 +90,6 @@ export function registerRunnerWebSockets(server, getClient) {
         generated: true,
         native: true,
         state: data?.state,
-        backend: data?.backend ?? selectedBackend,
-        platform: data?.platform ?? selectedPlatform,
       });
   });
   server.ws.on('forma:rust-run', (data, sender) => {

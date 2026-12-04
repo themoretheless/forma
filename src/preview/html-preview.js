@@ -1,4 +1,5 @@
 // @ts-check
+import { decorateCodeInput } from './code-input.js';
 import { resolve } from '../compiler/language.js';
 import { gridProperties, gridStyles } from './grid.js';
 import { takesCoordinates, coordinateShift } from '../compiler/positioning.js';
@@ -372,9 +373,13 @@ export function renderHtmlPreview({
       if (n.events.clicked) onEvent(n.events.clicked, n);
     });
     Object.assign(el.style, gridStyles(n, state, parent));
-    if (takesCoordinates(n, parent)) freeNodes.push([n, parent, parentEl, el]);
+    const frame =
+      multiline && (el.dataset.lineNumbers === 'true' || el.dataset.syntax === 'code')
+        ? decorateCodeInput(el)
+        : el;
+    if (takesCoordinates(n, parent)) freeNodes.push([n, parent, parentEl, frame]);
     for (const child of n.children) el.append(make(child, n, el));
-    return el;
+    return frame;
   }
   const rootP = compiled.nodes?.[0]?.props ?? {};
   const vpW = typeof rootP.width === 'number' ? rootP.width : 360,
@@ -399,6 +404,8 @@ export function renderHtmlPreview({
     ? {
         key: focused.dataset.key,
         start: focused.dataset.start,
+        scrollTop: focused.scrollTop,
+        scrollLeft: focused.scrollLeft,
         selectionStart: focused.selectionStart,
         selectionEnd: focused.selectionEnd,
       }
@@ -457,6 +464,8 @@ export function renderHtmlPreview({
     );
     if (restored) {
       restored.focus({ preventScroll: true });
+      restored.scrollTop = focusIdentity.scrollTop;
+      restored.scrollLeft = focusIdentity.scrollLeft;
       if (typeof focusIdentity.selectionStart === 'number' && restored.setSelectionRange)
         restored.setSelectionRange(focusIdentity.selectionStart, focusIdentity.selectionEnd);
     }

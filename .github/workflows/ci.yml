@@ -6,6 +6,11 @@ on:
     branches: [main]
   workflow_call:
   workflow_dispatch:
+    inputs:
+      native_qualification:
+        description: Build an iOS Simulator app and collect idle Metal benchmarks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -161,6 +166,9 @@ jobs:
         run: cargo test --locked --manifest-path crates/forma/Cargo.toml --features gpu --lib --tests -- --ignored
       - name: Design runner execution, cleanup and result limits
         run: node --test test/design-data-runner.test.js
+      - name: Windows MCP launcher handshake
+        if: runner.os == 'Windows'
+        run: node --test test/mcp-bridge.test.js
       # NativeHost/standalone IME and modifier regressions do not create OS windows.
       # --features gpu above does not compile native_window.rs or the binary tests.
       - name: Native host input and standalone regressions
@@ -278,3 +286,37 @@ jobs:
         env:
           SVET_REBUILT_WASM: ${{ runner.temp }}/svet-wasm-provenance/wasm32-unknown-unknown/release/svet_wasm.wasm
         run: npm run test:package
+
+  native-qualification:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_qualification
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Build signed iOS Simulator application
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          cargo fetch --locked
+          FORMA_IOS_BUILD_ONLY=1 scripts/run-ios-simulator.sh
+          tar -czf "$RUNNER_TEMP/forma-ios-simulator.tar.gz" -C target/aarch64-apple-ios-sim/release Forma.app
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: forma-ios-simulator
+          path: ${{ runner.temp }}/forma-ios-simulator.tar.gz
+          retention-days: 3
+      - name: Prepare benchmark dependencies
+        run: npm ci && npm --prefix packages/svet ci
+      - name: Measure nine workloads on idle Metal host
+        run: bash scripts/idle-benchmarks.sh "$RUNNER_TEMP/forma-idle"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: forma-idle-evidence
+          path: ${{ runner.temp }}/forma-idle
+          if-no-files-found: warn
+          retention-days: 3

@@ -1,0 +1,10 @@
+component Button {
+    Rectangle {
+        radius: 6;
+        background: Brush { color: #324674cc; hover: #80aaffee; transition: 140ms; };
+        Border { width: 1; background: #bed0ffcc; }
+        Reveal { color: #ffaa77; }
+        Text { text: 'B'; fontSize: 11; color: #ffffff; }
+        PointerArea { clicked -> events.clicked(); }
+    }
+}

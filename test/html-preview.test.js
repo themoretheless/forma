@@ -321,9 +321,20 @@ test('text takes a monospace family and a wrapping mode, and rejects other value
 
 test('TextInput accepts code-editor properties in HTML preview and rejects invalid values', t => {
   const input = body => render(t, `component Demo { Frame { TextInput { ${body} } } }`).children[0];
-  const code = input(
+  const box = input(
     "multiline: true; wrap: true; readOnly: true; fontFamily: 'mono'; lineNumbers: true; syntax: 'code'; label: 'Код'; direction: 'ltr';",
   );
+  const [code, mirror, gutter] = box.children;
+  code.value = 'fn cube()\nreturn 42';
+  code.fire('input');
+  assert.deepEqual(
+    gutter.children.map(n => n.textContent),
+    ['1', '2'],
+  );
+  assert.equal(mirror.children[0].children[0].className, 'code-keyword');
+  code.scrollTop = 16;
+  code.fire('scroll');
+  assert.equal(gutter.scrollTop, 16);
   assert.equal(code.tagName, 'TEXTAREA');
   assert.equal(code.style.fontFamily, 'ui-monospace, monospace');
   assert.equal(code.wrap, 'soft');

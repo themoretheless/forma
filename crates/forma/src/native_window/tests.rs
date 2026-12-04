@@ -1656,6 +1656,8 @@ pub(super) fn windowless_host<A: NativeApp + 'static>(
 
 /// Application that counts what the host asks of it.
 struct Recorder {
+    gestures: Vec<&'static str>,
+    consume_pan: bool,
     runtime: crate::Runtime,
     updates: u32,
     /// Keys seen, as (logical key, pressed, modifiers, composing).
@@ -1677,6 +1679,8 @@ impl Recorder {
             runtime,
             updates: 0,
             keys: Vec::new(),
+            gestures: Vec::new(),
+            consume_pan: false,
             shortcut_hits: 0,
             pointer: Vec::new(),
             sizes: Vec::new(),
@@ -1686,6 +1690,28 @@ impl Recorder {
 }
 
 impl NativeApp for Recorder {
+    fn on_canvas_pan(
+        &mut self,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: NativeModifiers,
+    ) -> Result<bool, String> {
+        self.gestures.push("pan");
+        Ok(self.consume_pan)
+    }
+    fn on_canvas_wheel(
+        &mut self,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: NativeModifiers,
+    ) -> Result<bool, String> {
+        self.gestures.push("wheel");
+        Ok(false)
+    }
     fn update(&mut self, input: &mut dyn FnMut(&mut crate::Runtime)) -> Result<(), String> {
         self.updates += 1;
         input(&mut self.runtime);
@@ -2486,4 +2512,25 @@ fn idle_frame_starts_animation_at_zero_delta_instead_of_jumping() {
     host.last_frame = Instant::now() - std::time::Duration::from_secs(2);
     host.was_animating = true;
     assert_eq!(host.frame_delta_ms(Instant::now()), 100.0);
+}
+
+#[test]
+fn precise_pan_falls_through_to_wheel_and_chooser_has_priority() {
+    let mut host = windowless_host(Recorder::new(), NativeWindowConfig::default());
+    host.shell.chooser = None;
+    let pixel = MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(2., 8.));
+    host.app.consume_pan = true;
+    host.route_wheel(pixel, 2.).unwrap();
+    assert_eq!(host.app.gestures, ["pan"]);
+    assert_eq!(host.app.updates, 0);
+    host.app.consume_pan = false;
+    host.route_wheel(pixel, 2.).unwrap();
+    host.route_wheel(MouseScrollDelta::LineDelta(0., 1.), 2.)
+        .unwrap();
+    assert_eq!(host.app.gestures, ["pan", "pan", "wheel", "wheel"]);
+    assert!(host.app.updates >= 2);
+    host.shell.chooser = Some(build_chooser_runtime().unwrap());
+    host.app.gestures.clear();
+    host.route_wheel(pixel, 2.).unwrap();
+    assert!(host.app.gestures.is_empty());
 }

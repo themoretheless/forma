@@ -98,3 +98,17 @@ fn render_snapshot_writes_valid_png_and_rejects_unsafe_paths() {
         assert!(!err.is_empty(), "expected rejection for {bad}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn snapshot_refuses_linked_parent_directory() {
+    let base = std::env::temp_dir().join(format!("forma-snapshot-links-{}", std::process::id()));
+    std::fs::create_dir(&base).unwrap();
+    let other = base.join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::os::unix::fs::symlink(&other, base.join("alias")).unwrap();
+    let destination = base.join("alias/new/picture.png");
+    assert!(super::write_snapshot_png(destination.to_str().unwrap(), b"image").is_err());
+    assert!(!other.join("new").exists());
+    std::fs::remove_dir_all(base).unwrap();
+}

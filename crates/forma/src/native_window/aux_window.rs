@@ -120,7 +120,9 @@ impl AuxiliaryWindows {
     }
 
     pub(super) fn window_event(&mut self, window_id: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::CloseRequested) {
+        let toggle = matches!(&event, WindowEvent::KeyboardInput { event, is_synthetic: false, .. }
+            if dev_shortcut(&event.logical_key, event.state.is_pressed(), event.repeat) == Some(DevShortcut::Popup));
+        if matches!(event, WindowEvent::CloseRequested) || toggle {
             self.windows.remove(&window_id);
             return;
         }

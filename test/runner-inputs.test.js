@@ -181,7 +181,12 @@ test('rust runner shares warm CARGO_TARGET_DIR and live-reloads generated forms 
     'ui/Form.ui': `component Form { contextType:'crate::Vm'; Frame { width: 200; height: 80; Text { text: '${title}'; } } }`,
   });
 
-  await runner.run(makeFiles('v1'), { generated: true, native: true });
+  await runner.run(makeFiles('v1'), {
+    generated: true,
+    native: true,
+    backend: 'svet',
+    platform: 'ios',
+  });
   assert.equal(spawns.length, 1);
   assert.equal(spawns[0][2].env.CARGO_TARGET_DIR, '/tmp/forma-shared-target');
 
@@ -192,20 +197,31 @@ test('rust runner shares warm CARGO_TARGET_DIR and live-reloads generated forms 
   // A valid update stops the old process group and launches the latest revision once it closes.
   assert.equal(runner.update(makeFiles('v2')), true);
   assert.equal(runner.update(makeFiles('v3')), true);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await tick();
+  assert.deepEqual(signals, []);
+  assert.equal(spawns[1][1][0], 'build');
+  children[1].emit('close', 101);
+  await tick();
+  assert.deepEqual(signals, []);
+  assert.equal(runner.running, true);
+  assert.equal(runner.update(makeFiles('v4')), true);
+  await tick();
+  children[2].emit('close', 0);
+  await tick();
   assert.deepEqual(signals, [[-500, 'SIGTERM']]);
   children[0].emit('close', null, 'SIGTERM');
-  await new Promise(resolve => setImmediate(resolve));
-
-  assert.equal(spawns.length, 2);
-  assert.equal(spawns[1][2].env.CARGO_TARGET_DIR, '/tmp/forma-shared-target');
+  await tick();
+  assert.equal(spawns[3][1][0], 'run');
+  assert.deepEqual(spawns[3][1].slice(-5), ['--', '--backend', 'svet', '--platform', 'ios']);
+  assert.equal(spawns[3][2].cwd, spawns[2][2].cwd);
+  assert.equal(spawns[3][2].env.CARGO_TARGET_DIR, '/tmp/forma-shared-target');
   assert.ok(
-    written.some(([dest, src]) => dest.endsWith('forma_generated.rs') && src.includes('v3')),
+    written.some(([dest, src]) => dest.endsWith('forma_generated.rs') && src.includes('v4')),
   );
-
-  // Manual stop cancels any pending reload instead of respawning.
-  assert.equal(runner.update(makeFiles('v4')), true);
+  assert.equal(runner.update(makeFiles('v5')), true);
   runner.stop();
-  children[1].emit('close', null, 'SIGTERM');
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(spawns.length, 2);
+  children[3].emit('close', null, 'SIGTERM');
+  await tick();
+  assert.equal(spawns.length, 4);
 });

@@ -11,12 +11,14 @@ export function createRuntimeCommands(studio, helpers) {
       if (parse(files[entry]).defaults.contextType) {
         // A typed form builds and runs the project's Rust: only after a person trusted it.
         if (!studio.trust?.granted()) throw Error(TRUST_REQUIRED);
-        hot.send('forma:form-run', { files, sessionTrust: true });
+        const backend = args.backend ?? studio.backend ?? 'ask';
+        const platform = args.platform ?? studio.platform ?? 'desktop';
+        hot.send('forma:form-run', { files, state, backend, platform, sessionTrust: true });
         return {
           status: 'requested',
           renderer: 'generated-rust',
-          backend: args.backend ?? studio.backend ?? 'ask',
-          platform: args.platform ?? studio.platform ?? 'desktop',
+          backend,
+          platform,
         };
       }
       if (renderer === 'vector') {

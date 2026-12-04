@@ -69,15 +69,24 @@ test('app_run asks the dev server for the run that matches the project and rende
   assert.equal(dom.studio.nativeSource.entry, 'ui/Demo.ui');
   assert.deepEqual(dom.calls, []);
 
-  const form = studioWith({ files: { 'ui/Demo.ui': FORM }, backend: 'metal' });
-  assert.deepEqual(form.commands.app_run({ platform: 'ios' }), {
+  const form = studioWith({ files: { 'ui/Demo.ui': FORM }, backend: 'egui' });
+  assert.deepEqual(form.commands.app_run({ backend: 'svet', platform: 'ios' }), {
     status: 'requested',
     renderer: 'generated-rust',
-    backend: 'metal',
+    backend: 'svet',
     platform: 'ios',
   });
   assert.deepEqual(form.sent, [
-    ['forma:form-run', { files: form.studio.files, sessionTrust: true }],
+    [
+      'forma:form-run',
+      {
+        files: form.studio.files,
+        state: form.studio.state,
+        backend: 'svet',
+        platform: 'ios',
+        sessionTrust: true,
+      },
+    ],
   ]);
 
   const vector = studioWith({ renderer: 'vector', scenario: 0 });

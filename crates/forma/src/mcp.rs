@@ -880,52 +880,81 @@ fn write_snapshot_png(raw_path: &str, png: &[u8]) -> Result<String, String> {
             return Err("outputPath must not contain '..' segments".into());
         }
 
-        let target = if candidate.is_relative() {
-            let mut comps = candidate.components();
-            let first = comps.next();
-            let under_forma = matches!(
-                first,
-                Some(Component::Normal(seg)) if seg == ".forma"
-            ) && comps.next().is_some();
-            if !under_forma {
-                return Err(
-                    "Relative outputPath must be inside .forma/ (e.g. .forma/snapshot.png)".into(),
-                );
-            }
-            std::env::current_dir()
-                .map_err(|e| e.to_string())?
-                .join(candidate)
-        } else {
-            let temp_root = std::env::temp_dir();
-            let temp_canon = fs::canonicalize(&temp_root).unwrap_or(temp_root.clone());
-            let mut ancestor = candidate;
-            while !ancestor.exists() {
-                ancestor = ancestor
-                    .parent()
-                    .ok_or_else(|| "Invalid absolute outputPath".to_string())?;
-            }
-            let ancestor_canon = fs::canonicalize(ancestor).map_err(|e| e.to_string())?;
-            let ancestor_norm = ancestor_canon.to_string_lossy().replace('\\', "/");
-            let in_temp =
-                ancestor_canon.starts_with(&temp_canon) || candidate.starts_with(&temp_root);
-            let in_brain = ancestor_norm.contains("/.gemini/antigravity/brain/");
-            if !in_temp && !in_brain {
-                return Err(
-                    "Absolute outputPath must reside inside OS temp directory or agent scratch directory"
-                        .into(),
-                );
-            }
-            candidate.to_path_buf()
+        use cap_fs_ext::DirExt;
+        use cap_std::{
+            ambient_authority,
+            fs::{Dir, OpenOptions},
         };
+        use std::io::{ErrorKind, Write};
+        use std::sync::atomic::{AtomicU64, Ordering};
 
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
+        fn descend(dir: &Dir, name: &std::ffi::OsStr) -> std::io::Result<Dir> {
+            match dir.create_dir(name) {
+                Ok(()) => {}
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+            dir.open_dir_nofollow(name)
         }
-        if fs::symlink_metadata(&target).is_ok_and(|meta| meta.file_type().is_symlink()) {
+
+        let temp = std::env::temp_dir();
+        let (base, relative) = if let Ok(rest) = candidate.strip_prefix(".forma") {
+            (
+                std::env::current_dir().map_err(|e| e.to_string())?,
+                Path::new(".forma").join(rest),
+            )
+        } else {
+            let mut roots = vec![temp.clone()];
+            if let Ok(canonical) = fs::canonicalize(temp) {
+                roots.push(canonical);
+            }
+            roots
+                .into_iter()
+                .find_map(|root| {
+                    let relative = candidate.strip_prefix(&root).ok()?.to_owned();
+                    Some((root, relative))
+                })
+                .or_else(|| {
+                    let home = std::env::home_dir()?;
+                    let relative = candidate.strip_prefix(&home).ok()?;
+                    relative
+                        .starts_with(".gemini/antigravity/brain")
+                        .then(|| (home, relative.to_owned()))
+                })
+                .ok_or("outputPath must be under .forma, temp or agent scratch")?
+        };
+        let file = relative.file_name().ok_or("Missing PNG filename")?;
+        let mut dir =
+            Dir::open_ambient_dir(&base, ambient_authority()).map_err(|e| e.to_string())?;
+        for part in relative.parent().unwrap_or(Path::new("")).components() {
+            if let Component::Normal(name) = part {
+                dir = descend(&dir, name).map_err(|e| e.to_string())?;
+            }
+        }
+        if dir.symlink_metadata(file).is_ok_and(|m| m.is_symlink()) {
             return Err("Refusing to overwrite symlink at outputPath".into());
         }
-        fs::write(&target, png).map_err(|e| format!("Failed to write PNG snapshot: {e}"))?;
-        Ok(target.to_string_lossy().into_owned())
+        // Replace the directory entry atomically, including when the old file has other hard links.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let (tmp, mut out) = loop {
+            let name = format!(
+                ".snapshot-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            match dir.open_with(&name, OpenOptions::new().write(true).create_new(true)) {
+                Ok(out) => break (name, out),
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+        let result = out.write_all(png);
+        drop(out);
+        if let Err(e) = result.and_then(|()| dir.rename(&tmp, &dir, file)) {
+            let _ = dir.remove_file(tmp);
+            return Err(e.to_string());
+        }
+        Ok(base.join(relative).to_string_lossy().into_owned())
     }
 }
 

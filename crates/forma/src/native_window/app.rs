@@ -105,6 +105,21 @@ pub trait NativeApp {
         Ok(false)
     }
 
+    /// Return true when a custom canvas consumed a two-finger trackpad scroll as a pan.
+    /// Called before [`Self::on_canvas_wheel`] only for precise (pixel) scroll deltas, which
+    /// trackpads produce; line-based mouse wheels go straight to `on_canvas_wheel`. `dx`/`dy`
+    /// are the same logical-pixel scroll deltas. Returning false falls back to the wheel path.
+    fn on_canvas_pan(
+        &mut self,
+        _x: f32,
+        _y: f32,
+        _dx: f32,
+        _dy: f32,
+        _modifiers: NativeModifiers,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
     /// Reports the modifiers held for pointer selection and other gestures.
     fn on_modifiers_changed(&mut self, _held: NativeModifiers) {}
 

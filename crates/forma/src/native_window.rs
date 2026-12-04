@@ -192,6 +192,22 @@ struct NativeHost<A: NativeApp + 'static> {
 }
 
 impl<A: NativeApp + 'static> NativeHost<A> {
+    fn route_wheel(&mut self, delta: MouseScrollDelta, scale: f32) -> Result<(), String> {
+        let precise = matches!(delta, MouseScrollDelta::PixelDelta(_));
+        let (dx, dy) = wheel_scroll(delta, scale);
+        if let Some(chooser) = &mut self.shell.chooser {
+            chooser.scroll(dx, dy);
+        } else {
+            let (x, y) = self.pointer;
+            let modifiers = self.modifiers();
+            let panned = precise && self.app.on_canvas_pan(x, y, dx, dy, modifiers)?;
+            if !panned && !self.app.on_canvas_wheel(x, y, dx, dy, modifiers)? {
+                self.focus_sensitive_input(&mut |runtime| runtime.scroll(dx, dy))?;
+            }
+        }
+        Ok(())
+    }
+
     fn sync_unified_titlebar(&mut self) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         if let (Some(height), Some(window)) = (self.config.unified_titlebar_height, &self.window) {
@@ -315,16 +331,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                     .as_ref()
                     .ok_or_else(|| "Native window is not initialized".to_owned())?
                     .scale_factor() as f32;
-                let (dx, dy) = wheel_scroll(delta, scale);
-                if let Some(chooser) = &mut self.shell.chooser {
-                    chooser.scroll(dx, dy);
-                } else {
-                    let (x, y) = self.pointer;
-                    let modifiers = self.modifiers();
-                    if !self.app.on_canvas_wheel(x, y, dx, dy, modifiers)? {
-                        self.focus_sensitive_input(&mut |runtime| runtime.scroll(dx, dy))?;
-                    }
-                }
+                self.route_wheel(delta, scale)?;
             }
             WindowEvent::PinchGesture { delta, .. } => {
                 if self.shell.chooser.is_none() && delta.is_finite() && delta != 0. {

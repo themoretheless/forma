@@ -63,7 +63,8 @@ export function createRustRunner(send, dependencies = {}) {
   let child = null,
     busy = false,
     active = null,
-    pendingReload = null;
+    pendingReload = null,
+    candidate = null;
 
   function kill(job, signal) {
     if (!job.child || job.finished) return;
@@ -84,6 +85,78 @@ export function createRustRunner(send, dependencies = {}) {
     job.stopped = true;
     kill(job, 'SIGTERM');
     if (job.child) job.killTimer = setTimeout(() => kill(job, 'SIGKILL'), 1500);
+  }
+
+  const discard = directory =>
+    Promise.resolve(removeDirectory(directory, { recursive: true, force: true })).catch(() => {});
+
+  async function writeProject(staged) {
+    const directory = await makeTemporaryDirectory(path.join(tmpdir(), 'forma-rust-'));
+    try {
+      if (targetDir) await makeDirectory(targetDir, { recursive: true });
+      for (const [file, source] of staged.entries) {
+        const destination = path.join(directory, file);
+        await makeDirectory(path.dirname(destination), { recursive: true });
+        await writeSourceFile(destination, source);
+      }
+      return directory;
+    } catch (error) {
+      await discard(directory);
+      throw error;
+    }
+  }
+
+  function cancelCandidate() {
+    if (candidate) stopJob(candidate);
+    candidate = null;
+  }
+
+  async function prepareReload(owner, staged, options) {
+    cancelCandidate();
+    const job = { child: null, stopped: false, finished: false, killTimer: null };
+    candidate = job;
+    let directory;
+    try {
+      directory = await writeProject(staged);
+      if (candidate !== job || active !== owner) return;
+      const args = ['build', '--offline', ...(options.native ? ['--features', 'native'] : [])];
+      const proc = spawnProcess('cargo', args, {
+        cwd: directory,
+        detached: grouped,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          ...(targetDir ? { CARGO_TARGET_DIR: targetDir } : {}),
+          ...(options.backend ? { FORMA_BACKEND: options.backend } : {}),
+          ...(options.platform ? { FORMA_PLATFORM: options.platform } : {}),
+        },
+      });
+      job.child = proc;
+      for (const kind of ['stdout', 'stderr']) {
+        proc[kind].on('data', chunk => {
+          if (candidate === job)
+            send({ kind, text: mapFormDiagnostic(chunk.toString(), staged.sourceMap) });
+        });
+      }
+      const code = await new Promise((resolve, reject) => {
+        proc.once('error', reject);
+        proc.once('close', resolve);
+      });
+      if (candidate !== job || active !== owner || code !== 0) return;
+      pendingReload = {
+        followup: null,
+        options: { ...options, _prestaged: staged, _directory: directory },
+      };
+      directory = null;
+      stopJob(owner);
+    } catch (error) {
+      if (candidate === job) send({ kind: 'stderr', text: error.message });
+    } finally {
+      clearTimeout(job.killTimer);
+      job.finished = true;
+      if (candidate === job) candidate = null;
+      if (directory) await discard(directory);
+    }
   }
 
   const api = {
@@ -117,6 +190,7 @@ export function createRustRunner(send, dependencies = {}) {
         clearTimeout(job.killTimer);
         let nextReload = null;
         if (active === job) {
+          cancelCandidate();
           active = null;
           child = null;
           busy = false;
@@ -125,7 +199,9 @@ export function createRustRunner(send, dependencies = {}) {
         }
         cleanup();
         if (nextReload) {
-          void api.run(nextReload.files, nextReload.options);
+          void api.run(null, nextReload.options);
+          if (active && nextReload.followup)
+            void prepareReload(active, nextReload.followup.staged, nextReload.followup.options);
         }
         return true;
       };
@@ -134,15 +210,7 @@ export function createRustRunner(send, dependencies = {}) {
         if (staged.generatedCount !== null) {
           send({ kind: 'stdout', text: `Сгенерировано форм: ${staged.generatedCount}\n` });
         }
-        directory = await makeTemporaryDirectory(path.join(tmpdir(), 'forma-rust-'));
-        if (targetDir) {
-          await makeDirectory(targetDir, { recursive: true });
-        }
-        for (const [file, source] of staged.entries) {
-          const destination = path.join(directory, file);
-          await makeDirectory(path.dirname(destination), { recursive: true });
-          await writeSourceFile(destination, source);
-        }
+        directory = options._directory ?? (await writeProject(staged));
         if (job.stopped) {
           if (release())
             send({ kind: 'finished', code: null, signal: 'SIGTERM', text: 'Завершено: SIGTERM' });
@@ -202,32 +270,47 @@ export function createRustRunner(send, dependencies = {}) {
           send({ kind: 'error', text: e.message });
         });
         proc.once('close', (code, signal) => {
+          const restarting = Boolean(pendingReload);
           if (!release()) return;
           if (errorBuffer)
             send({ kind: 'stderr', text: mapFormDiagnostic(errorBuffer, staged.sourceMap) });
-          send({ kind: 'finished', code, signal, text: `Завершено: ${signal ?? code}` });
+          if (!restarting)
+            send({ kind: 'finished', code, signal, text: `Завершено: ${signal ?? code}` });
         });
       } catch (e) {
         if (release()) send({ kind: 'error', text: e.message });
       }
     },
     update(files, options = {}) {
-      if (!busy || !active || !active.isGenerated || active.finished) return false;
-      const mergedOptions = { ...active.options, ...options, _prestaged: undefined };
+      if (
+        !busy ||
+        !active ||
+        !active.isGenerated ||
+        active.finished ||
+        (active.stopped && !pendingReload)
+      )
+        return false;
+      const mergedOptions = {
+        ...active.options,
+        ...options,
+        _prestaged: undefined,
+        _directory: undefined,
+      };
       try {
         const prestaged = stageRustEntries(files, mergedOptions);
-        pendingReload = {
-          files,
-          options: { ...mergedOptions, _prestaged: prestaged },
-        };
-        stopJob(active);
+        if (pendingReload) pendingReload.followup = { staged: prestaged, options: mergedOptions };
+        else void prepareReload(active, prestaged, mergedOptions);
         return true;
       } catch {
+        if (pendingReload) pendingReload.followup = null;
+        cancelCandidate();
         // Keep the currently running window alive while an edit is incomplete.
         return false;
       }
     },
     stop() {
+      cancelCandidate();
+      if (pendingReload) void discard(pendingReload.options._directory);
       pendingReload = null;
       if (!active || active.finished || active.stopped) return;
       stopJob(active);

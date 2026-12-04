@@ -1,10 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+  utimesSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -35,6 +45,29 @@ test('.mcp.json is portable and mcp-launch resolves platform binaries and stalen
     'darwin',
   );
   assert.equal(missingPlan.stale, true);
+});
+
+test('MCP launcher checks both executables and embedded README changes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'forma # mcp-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, 'target', 'release');
+  mkdirSync(bin, { recursive: true });
+  for (const platform of ['win32', 'linux']) {
+    const ext = platform === 'win32' ? '.exe' : '';
+    const mcp = join(bin, 'forma-mcp' + ext);
+    const cli = join(bin, 'forma-cli' + ext);
+    writeFileSync(mcp, '');
+    assert.equal(resolveMcpLaunch(dir, {}, platform).stale, true);
+    writeFileSync(cli, '');
+    utimesSync(mcp, 1000, 1000);
+    utimesSync(cli, 1000, 1000);
+    const readme = join(dir, 'README.md');
+    writeFileSync(readme, 'embedded');
+    utimesSync(readme, 999, 999);
+    assert.equal(resolveMcpLaunch(dir, {}, platform).stale, false);
+    utimesSync(readme, 1001, 1001);
+    assert.equal(resolveMcpLaunch(dir, {}, platform).stale, true);
+  }
 });
 
 test('the bridge is announced at the address the server actually listens on', () => {
@@ -272,7 +305,7 @@ test('a tab that never replies fails the command and a late reply is dropped', a
 
 test('forma-mcp binary works end-to-end over stdio with the official MCP SDK and HTTP bridge', async () => {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-  const directory = mkdtempSync(join(tmpdir(), 'forma-mcp-sdk-e2e-'));
+  const directory = mkdtempSync(join(tmpdir(), 'forma # mcp-sdk-e2e-'));
   const descriptorPath = join(directory, 'bridge.json');
   const sockets = new EventEmitter();
   let handler = null;
@@ -297,18 +330,34 @@ test('forma-mcp binary works end-to-end over stdio with the official MCP SDK and
 
   const client = new Client({ name: 'forma-sdk-test', version: '1.0.0' });
   try {
+    // Exercise the repo launcher itself from a path with URL-reserved characters.
+    mkdirSync(join(directory, 'scripts'));
+    for (const script of ['mcp-launch.mjs', 'versions.mjs'])
+      copyFileSync(join(repoRoot, 'scripts', script), join(directory, 'scripts', script));
+    execFileSync('cargo', ['build', '--quiet', '--locked', '-p', 'forma-mcp', '--bins'], {
+      cwd: repoRoot,
+    });
+    const target = resolve(repoRoot, process.env.CARGO_TARGET_DIR || 'target');
+    const release = join(directory, 'target', 'release');
+    mkdirSync(release, { recursive: true });
+    for (const name of ['forma-mcp', 'forma-cli']) {
+      const exe = process.platform === 'win32' ? name + '.exe' : name;
+      copyFileSync(join(target, 'debug', exe), join(release, exe));
+    }
     await client.connect(
       new StdioClientTransport({
-        command: 'cargo',
-        args: [
-          'run',
-          '--quiet',
-          '--locked',
-          '--manifest-path',
-          join(repoRoot, 'crates/forma-mcp/Cargo.toml'),
-        ],
+        command: process.execPath,
+        args: [join(directory, 'scripts', 'mcp-launch.mjs')],
         cwd: repoRoot,
-        env: { ...process.env, FORMA_MCP_BRIDGE: descriptorPath },
+        env: {
+          ...process.env,
+          CARGO_TARGET_DIR: join(directory, 'target'),
+          FORMA_MCP_BIN: join(
+            release,
+            process.platform === 'win32' ? 'forma-mcp.exe' : 'forma-mcp',
+          ),
+          FORMA_MCP_BRIDGE: descriptorPath,
+        },
       }),
     );
 

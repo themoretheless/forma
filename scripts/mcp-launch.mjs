@@ -1,12 +1,17 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { root } from './versions.mjs';
 
 const WATCHED_PATHS = [
   'Cargo.toml',
   'Cargo.lock',
   'LANGUAGE.md',
+  'README.md',
+  'crates/svet-graph',
+  'crates/memory-budget',
+  'rust-toolchain.toml',
   'protocol/mcp-tools.json',
   'crates/forma-mcp',
   'crates/forma',
@@ -47,7 +52,10 @@ export function resolveMcpLaunch(repoRoot = root, env = process.env, platform = 
     ? resolve(repoRoot, env.FORMA_MCP_BRIDGE)
     : resolve(repoRoot, '.forma/bridge.json');
   const binMtime = existsSync(binary) ? statSync(binary).mtimeMs : 0;
-  const stale = binMtime === 0 || binMtime < newestMcpSourceMtimeMs(repoRoot);
+  const cli = join(targetDir, 'release', platform === 'win32' ? 'forma-cli.exe' : 'forma-cli');
+  const cliMtime = existsSync(cli) ? statSync(cli).mtimeMs : 0;
+  const oldest = Math.min(binMtime, cliMtime);
+  const stale = oldest === 0 || oldest < newestMcpSourceMtimeMs(repoRoot);
   return { binary, bridge, stale };
 }
 
@@ -87,7 +95,7 @@ export function ensureMcpBinary(repoRoot = root, env = process.env, platform = p
 }
 
 const invoked =
-  process.argv[1] && import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href;
+  process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 if (invoked) {
   const { binary, bridge } = ensureMcpBinary();
   const child = spawn(binary, process.argv.slice(2), {

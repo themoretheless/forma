@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-export DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}"
+xcrun --sdk iphonesimulator --show-sdk-path >/dev/null
 TARGET="aarch64-apple-ios-sim"
 APP_DIR="$ROOT_DIR/target/$TARGET/release/Forma.app"
 DEVICE="${FORMA_IOS_DEVICE:-iPhone 17 Pro}"
@@ -69,23 +70,12 @@ cat > "$APP_DIR/Info.plist" <<'EOF'
 </plist>
 EOF
 codesign --force --sign - "$APP_DIR"
+if [[ "${FORMA_IOS_BUILD_ONLY:-0}" == 1 ]]; then exit 0; fi
 
 echo "[3/3] Запуск Simulator.app ($DEVICE) и установка Forma.app..."
 open -a "$DEVELOPER_DIR/Applications/Simulator.app"
 xcrun simctl boot "$DEVICE" 2>/dev/null || true
 xcrun simctl bootstatus "$DEVICE" -b
-BOOTED_UDIDS="$(xcrun simctl list devices booted | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' || true)"
-if [ -n "$BOOTED_UDIDS" ]; then
-  for UDID in $BOOTED_UDIDS; do
-    xcrun simctl terminate "$UDID" dev.forma.app 2>/dev/null || true
-    xcrun simctl uninstall "$UDID" dev.forma.app 2>/dev/null || true
-    xcrun simctl install "$UDID" "$APP_DIR"
-    xcrun simctl launch "$UDID" dev.forma.app "${BACKEND_ARGS[@]}"
-  done
-else
-  xcrun simctl terminate "$DEVICE" dev.forma.app 2>/dev/null || true
-  xcrun simctl uninstall "$DEVICE" dev.forma.app 2>/dev/null || true
-  xcrun simctl install "$DEVICE" "$APP_DIR"
-  xcrun simctl launch "$DEVICE" dev.forma.app "${BACKEND_ARGS[@]}"
-fi
+xcrun simctl install "$DEVICE" "$APP_DIR"
+xcrun simctl launch --terminate-running-process "$DEVICE" dev.forma.app "${BACKEND_ARGS[@]}"
 echo "Готово! Forma запущена в iOS Simulator ($DEVICE)."

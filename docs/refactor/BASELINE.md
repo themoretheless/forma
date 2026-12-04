@@ -411,6 +411,11 @@ v0.3.8 (692 / 2704 / 8548 без правки, 2004 / 7846 / 23896 на ренд
 9. **Масштабирование реактивного графа Svet (`bench:scaling`, `vm.loadavg { 14.94 11.35 9.56 }`):** рост на элемент с `1 000` до `64 000` узлов остаётся `O(1)` (`0.5x`–`1.4x` по всем 9 строкам; на `64 000`: rerun `64` нс/чтение, fan-out записи `235` нс/эффект, удаление `164` нс/эффект).
 
 #### Воспроизведение 9 замеров на свободном хосте (`vm.loadavg < 1.0`)
+Для отбора по одноминутному `vm.loadavg` перед каждым из девяти запусков используйте
+`bash scripts/idle-benchmarks.sh`. Скрипт сохраняет ревизию, модель Metal-устройства,
+нагрузку и сырые результаты в отдельном каталоге `.forma/perf`. Оконная фикстура
+контрольного замера хранится в `bench/fixtures/window-256`.
+
 
 ```bash
 sysctl vm.loadavg && \
@@ -418,7 +423,7 @@ node scripts/transport-fixture.mjs .forma/perf/template-load 1,8,32,96,256 && \
 FORMA_TRANSPORT_DIR=.forma/perf/template-load cargo run --offline --release -p forma --example runtime_load_phases -- 8 32 96 256 && \
 cargo run --offline --release -p forma --example multicontrol_perf -- 8 32 96 256 && \
 FORMA_BENCH_CONTROLS=8,32,96,256 FORMA_BENCH_FRAMES=200 cargo run --offline --release -p forma --features gpu --example gpu_scene_bench && \
-cargo run --offline --release -p forma --features native --example window_bench -- .forma/perf/window-256/scene.ui .forma/perf/window-256/Button.ui 1280 800 20 && \
+cargo run --offline --release -p forma --features native --example window_bench -- bench/fixtures/window-256/scene.ui bench/fixtures/window-256/Button.ui 1280 800 20 && \
 node scripts/compiler-bench.mjs .forma/perf/gate/compiler && \
 node scripts/compiler-session-bench.mjs .forma/perf/gate/compiler-session && \
 node scripts/studio-tools-bench.mjs .forma/perf/gate/studio-tools && \

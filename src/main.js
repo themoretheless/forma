@@ -117,6 +117,25 @@ const tree = createTreeService({
   clearCompileTimer: () => clearTimeout(appState.compileTimer),
 });
 
+let preview = null;
+const canvas = createCanvasService({
+  $,
+  root: appRoot,
+  appState,
+  compileComponents: (...args) => preview.compileComponents(...args),
+  getVectorPreview: () => preview?.vectorPreview,
+  onToggleMode: () => preview.toggleMode(),
+  onSelect: coordinator.select,
+  onClearSelection: coordinator.clearSelection,
+  onExtractControl: item => tree.extractTreeControl(item),
+  onRenderInspector: () => inspector.renderInspector(),
+  onUpdateLayoutInspector: () => inspector.updateLayout(),
+  onOpen: coordinator.open,
+  onCompile: () => preview.compile(),
+  getCodeEditor: () => editor.codeEditor,
+  setCaption,
+});
+
 const inspector = createInspectorService({
   $,
   root: appRoot,
@@ -129,31 +148,13 @@ const inspector = createInspectorService({
     get: () => canvas.elementTools?.selection() ?? [],
     set: starts => canvas.elementTools?.setSelection(starts),
   },
-  getVectorPreview: () => preview.vectorPreview,
+  getVectorPreview: () => preview?.vectorPreview,
   openCodeRange: coordinator.openCodeRange,
   commitLayoutEdit: coordinator.commitLayoutEdit,
   selectTemplateControl: coordinator.selectTemplateControl,
 });
 
-const canvas = createCanvasService({
-  $,
-  root: appRoot,
-  appState,
-  compileComponents: (...args) => preview.compileComponents(...args),
-  getVectorPreview: () => preview.vectorPreview,
-  onToggleMode: () => preview.toggleMode(),
-  onSelect: coordinator.select,
-  onClearSelection: coordinator.clearSelection,
-  onExtractControl: item => tree.extractTreeControl(item),
-  onRenderInspector: inspector.renderInspector,
-  onUpdateLayoutInspector: inspector.updateLayout,
-  onOpen: coordinator.open,
-  onCompile: () => preview.compile(),
-  getCodeEditor: () => editor.codeEditor,
-  setCaption,
-});
-
-const preview = createPreviewService({
+preview = createPreviewService({
   $,
   root: appRoot,
   appState,
