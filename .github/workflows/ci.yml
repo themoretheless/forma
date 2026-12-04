@@ -314,6 +314,12 @@ jobs:
         timeout-minutes: 12
         run: |
           brew install cameroncooke/axe/axe imagemagick
+          fingers_dir="$RUNNER_TEMP/forma-simulator-fingers"
+          mkdir -p "$fingers_dir"
+          curl --fail --silent --show-error --location --output "$fingers_dir/baguette.tar.gz" https://github.com/tddworks/baguette/releases/download/v0.5.8/baguette_v0.5.8_macOS_arm64.tar.gz
+          printf '%s  %s\n' dddfc8481d9f43967e90d765c4909f72fb0da78a191e457165b48f75d4c7a0bd "$fingers_dir/baguette.tar.gz" | shasum -a 256 --check
+          tar -xzf "$fingers_dir/baguette.tar.gz" -C "$fingers_dir"
+          export FORMA_SIMULATOR_FINGERS="$fingers_dir/baguette-v0.5.8-macOS-arm64/Baguette"
           bash scripts/ios-simulator-smoke.sh target/aarch64-apple-ios-sim/release/Forma.app "$RUNNER_TEMP/forma-ios-screens"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always() && steps.ios_smoke.outcome != 'skipped'

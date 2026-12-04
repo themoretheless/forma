@@ -60,13 +60,13 @@ capture scroll-before
 axe drag --start-x 48 --start-y 86 --end-x 48 --end-y 64 --udid "$udid"
 sleep 1
 capture scroll-single
-sample=10x6+52+80
+sample=10x6+52+90
 [[ "$(region scroll-before "$sample")" != "$(region scroll-single "$sample")" ]]
 launch_scroll
 capture scroll-reset
 [[ "$(region scroll-before "$sample")" == "$(region scroll-reset "$sample")" ]]
-axe gesture two-finger-swipe -x 48 -y 86 --x2 72 --y2 86 \
-  --end-x 48 --end-y 64 --end-x2 72 --end-y2 64 --udid "$udid"
+"${FORMA_SIMULATOR_FINGERS:?expected the path to Baguette}" fingers --udid "$udid" \
+  --from 48,86 --from 72,86 --to 48,64 --to 72,64 --width 393 --height 852 --duration 0.6
 sleep 1
 capture scroll-double
 [[ "$(region scroll-single "$sample")" == "$(region scroll-double "$sample")" ]]
