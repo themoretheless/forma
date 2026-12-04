@@ -424,3 +424,22 @@ node scripts/compiler-session-bench.mjs .forma/perf/gate/compiler-session && \
 node scripts/studio-tools-bench.mjs .forma/perf/gate/studio-tools && \
 npm --prefix packages/svet run bench:scaling
 ```
+
+## Замер GPU-ядер и `vector.wgsl` после `G-22`–`G-24` (`2026-12-05`)
+
+Снято на `Apple M4 Max` (Metal Direct Native Runtime, `rustc 1.97.1`, внешняя нагрузка хоста `vm.loadavg { 5.82 16.92 24.18 }`) для проверки стоимости обнуления `var<workgroup>` (`G-22`) и помощников определённого целочисленного деления/остатка/сдвигов WGSL (`G-23`):
+
+1. **`compute-core` `bench` (`8 388 480` элементов, workgroup `128`, 3 прогрева + 10 итераций):**
+   - `scale_add` (elementwise map): **`88,45 GB/s`** (`0,76 мс/итер.`)
+   - `dot product` (`zip_mul + block_sum`): **`89,09 GB/s`** (`1,13 мс/итер.`)
+   - `scale_add4` (`vec4` map): **`210,54 GB/s`** (`1,27 мс/итер.`)
+2. **`compute-core` `bench_scan_compact` (целочисленные сдвиги/индексы + `var<workgroup>`, 15 ротируемых выборок):**
+   - `1 048 576` элементов (`mask 50 %`): `compact_full` `median = 0,581 мс` (`p90 = 0,615 мс`), `compare_compact_sum` `median = 0,325 мс` (`p90 = 0,348 мс`).
+   - `4 194 304` элементов (`mask 50 %`): `compact_full` `median = 1,388 мс` (`p90 = 1,510 мс`), `compare_compact_sum` `median = 0,457 мс` (`p90 = 0,534 мс`).
+3. **`forma` `gpu_scene_bench` (`vector.wgsl`, `200` кадров с аппаратными GPU timestamps, `paint_bytes/frame = 12`, `buffer_allocations = 0`, `geometry_uploads = 0`):**
+   - `8` контролов: CPU submit `1,368 / 3,696 мс`, GPU `1,085 / 3,458 мс`
+   - `32` контрола: CPU submit `0,797 / 0,922 мс`, GPU `0,575 / 0,671 мс`
+   - `96` контролов: CPU submit `1,112 / 1,208 мс`, GPU `0,882 / 0,901 мс`
+   - `256` контролов: CPU submit `1,579 / 1,957 мс`, GPU `1,346 / 1,466 мс`
+
+Деградации GPU-времени относительно среза `2026-11-21` (`0,834..1,359 мс` на `32..256` контролах) не обнаружено; переснятие полного CPU+GPU набора на полностью свободном хосте (`vm.loadavg < 1.0`) выполняется командой выше.

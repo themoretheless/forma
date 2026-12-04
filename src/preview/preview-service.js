@@ -92,6 +92,16 @@ export function createPreviewService({
 
   function syncHotRunningApp() {
     if (!hot || appState.error || !appState.compiled) return;
+    if (appState.compiled.defaults?.contextType) {
+      if (appState.trust?.granted()) {
+        hot.send('forma:form-update', {
+          files: appState.files,
+          state: appState.state,
+          sessionTrust: true,
+        });
+      }
+      return;
+    }
     try {
       const linked = compileComponents(appState.files, appState.entry, appState.state, {
         ...(vectorPreview ? { measureText: vectorPreview.measureText } : {}),

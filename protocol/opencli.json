@@ -3784,7 +3784,7 @@
       "aliases": [
         "ui-render-snapshot"
       ],
-      "description": "Render the current .ui scene to an RGBA pixel buffer and return dimensions, coverage, and deterministic FNV-1a checksum",
+      "description": "Render the current .ui scene to an RGBA pixel buffer (and optionally write a .png file) and return dimensions, coverage, and deterministic FNV-1a checksum",
       "options": [
         {
           "name": "--width",
@@ -3825,6 +3825,23 @@
                 "maximum": 1
               },
               "description": "number"
+            }
+          ]
+        },
+        {
+          "name": "--output-path",
+          "aliases": [
+            "--outputPath"
+          ],
+          "description": "Optional .png destination under .forma/ or the OS temp/scratch directory for multimodal visual inspection",
+          "arguments": [
+            {
+              "name": "outputPath",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
             }
           ]
         },

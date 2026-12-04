@@ -4,8 +4,50 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 const maxFileCount = 64,
-  maxTotalLength = 1_000_000;
+  maxTotalLength = 1_000_000,
+  defaultTargetDir = path.resolve(
+    fileURLToPath(new URL('.', import.meta.url)),
+    '.forma',
+    'rust-runner-target',
+  );
+
+function stageRustEntries(rawFiles, options) {
+  if (!rawFiles || typeof rawFiles !== 'object' || Array.isArray(rawFiles))
+    throw Error('Ожидаются файлы проекта');
+  let files = rawFiles,
+    sourceMap = {},
+    generatedCount = null;
+  if (options.generated) {
+    const prepared = prepareFormProject(files, options.state, { nativeApp: options.native });
+    files = prepared.files;
+    sourceMap = prepared.sourceMap;
+    generatedCount = prepared.count;
+  }
+  if (typeof files['Cargo.toml'] !== 'string' || typeof files['src/main.rs'] !== 'string')
+    throw Error('Нужны Cargo.toml и src/main.rs');
+  const entries = Object.entries(files).filter(([file]) =>
+    /^(Cargo\.(toml|lock)|src\/.+\.rs)$/.test(file),
+  );
+  if (entries.length > maxFileCount)
+    throw Error(`Слишком много Rust-файлов (лимит ${maxFileCount})`);
+  let totalLength = 0;
+  for (const [file, source] of entries) {
+    if (
+      file.split('/').some(p => p === '..' || !p) ||
+      file.includes('\\') ||
+      typeof source !== 'string'
+    )
+      throw Error('Некорректный путь Rust-файла');
+    totalLength += source.length;
+    if (totalLength > maxTotalLength)
+      throw Error(`Размер Rust-проекта превышает лимит ${maxTotalLength} символов`);
+  }
+  return { entries, sourceMap, generatedCount };
+}
+
 export function createRustRunner(send, dependencies = {}) {
   const {
     spawn: spawnProcess = spawn,
@@ -15,11 +57,14 @@ export function createRustRunner(send, dependencies = {}) {
     rm: removeDirectory = rm,
     kill: signalProcess = process.kill.bind(process),
     platform = process.platform,
+    targetDir = defaultTargetDir,
   } = dependencies;
   const grouped = platform !== 'win32';
   let child = null,
     busy = false,
-    active = null;
+    active = null,
+    pendingReload = null;
+
   function kill(job, signal) {
     if (!job.child || job.finished) return;
     try {
@@ -33,7 +78,15 @@ export function createRustRunner(send, dependencies = {}) {
         send({ kind: 'error', text: `Не удалось остановить Rust: ${error.message}` });
     }
   }
-  return {
+
+  function stopJob(job) {
+    if (!job || job.finished || job.stopped) return;
+    job.stopped = true;
+    kill(job, 'SIGTERM');
+    if (job.child) job.killTimer = setTimeout(() => kill(job, 'SIGKILL'), 1500);
+  }
+
+  const api = {
     async run(files, options = {}) {
       if (busy) {
         send({ kind: 'error', text: 'Rust уже запущен' });
@@ -54,51 +107,38 @@ export function createRustRunner(send, dependencies = {}) {
         stopped: false,
         finished: false,
         killTimer: null,
+        isGenerated: Boolean(options.generated),
+        options,
       };
       active = job;
       const release = () => {
         if (job.finished) return false;
         job.finished = true;
         clearTimeout(job.killTimer);
+        let nextReload = null;
         if (active === job) {
           active = null;
           child = null;
           busy = false;
+          nextReload = pendingReload;
+          pendingReload = null;
         }
         cleanup();
+        if (nextReload) {
+          void api.run(nextReload.files, nextReload.options);
+        }
         return true;
       };
       try {
-        if (!files || typeof files !== 'object' || Array.isArray(files))
-          throw Error('Ожидаются файлы проекта');
-        let sourceMap = {};
-        if (options.generated) {
-          const prepared = prepareFormProject(files, options.state, { nativeApp: options.native });
-          files = prepared.files;
-          sourceMap = prepared.sourceMap;
-          send({ kind: 'stdout', text: `Сгенерировано форм: ${prepared.count}\n` });
-        }
-        if (typeof files['Cargo.toml'] !== 'string' || typeof files['src/main.rs'] !== 'string')
-          throw Error('Нужны Cargo.toml и src/main.rs');
-        const entries = Object.entries(files).filter(([file]) =>
-          /^(Cargo\.(toml|lock)|src\/.+\.rs)$/.test(file),
-        );
-        if (entries.length > maxFileCount)
-          throw Error(`Слишком много Rust-файлов (лимит ${maxFileCount})`);
-        let totalLength = 0;
-        for (const [file, source] of entries) {
-          if (
-            file.split('/').some(p => p === '..' || !p) ||
-            file.includes('\\') ||
-            typeof source !== 'string'
-          )
-            throw Error('Некорректный путь Rust-файла');
-          totalLength += source.length;
-          if (totalLength > maxTotalLength)
-            throw Error(`Размер Rust-проекта превышает лимит ${maxTotalLength} символов`);
+        const staged = options._prestaged ?? stageRustEntries(files, options);
+        if (staged.generatedCount !== null) {
+          send({ kind: 'stdout', text: `Сгенерировано форм: ${staged.generatedCount}\n` });
         }
         directory = await makeTemporaryDirectory(path.join(tmpdir(), 'forma-rust-'));
-        for (const [file, source] of entries) {
+        if (targetDir) {
+          await makeDirectory(targetDir, { recursive: true });
+        }
+        for (const [file, source] of staged.entries) {
           const destination = path.join(directory, file);
           await makeDirectory(path.dirname(destination), { recursive: true });
           await writeSourceFile(destination, source);
@@ -126,9 +166,10 @@ export function createRustRunner(send, dependencies = {}) {
           ...(extraArgs.length ? ['--', ...extraArgs] : []),
         ];
         const env =
-          options.backend || options.platform
+          targetDir || options.backend || options.platform
             ? {
                 ...process.env,
+                ...(targetDir ? { CARGO_TARGET_DIR: targetDir } : {}),
                 ...(options.backend ? { FORMA_BACKEND: options.backend } : {}),
                 ...(options.platform ? { FORMA_PLATFORM: options.platform } : {}),
               }
@@ -149,9 +190,12 @@ export function createRustRunner(send, dependencies = {}) {
           if (job.finished) return;
           errorBuffer += chunk.toString();
           const lines = errorBuffer.split('\n');
-          errorBuffer = lines.pop();
+          errorBuffer = lines.pop() ?? '';
           if (lines.length)
-            send({ kind: 'stderr', text: mapFormDiagnostic(lines.join('\n') + '\n', sourceMap) });
+            send({
+              kind: 'stderr',
+              text: mapFormDiagnostic(lines.join('\n') + '\n', staged.sourceMap),
+            });
         });
         proc.once('error', e => {
           if (!release()) return;
@@ -160,21 +204,37 @@ export function createRustRunner(send, dependencies = {}) {
         proc.once('close', (code, signal) => {
           if (!release()) return;
           if (errorBuffer)
-            send({ kind: 'stderr', text: mapFormDiagnostic(errorBuffer, sourceMap) });
+            send({ kind: 'stderr', text: mapFormDiagnostic(errorBuffer, staged.sourceMap) });
           send({ kind: 'finished', code, signal, text: `Завершено: ${signal ?? code}` });
         });
       } catch (e) {
         if (release()) send({ kind: 'error', text: e.message });
       }
     },
+    update(files, options = {}) {
+      if (!busy || !active || !active.isGenerated || active.finished) return false;
+      const mergedOptions = { ...active.options, ...options, _prestaged: undefined };
+      try {
+        const prestaged = stageRustEntries(files, mergedOptions);
+        pendingReload = {
+          files,
+          options: { ...mergedOptions, _prestaged: prestaged },
+        };
+        stopJob(active);
+        return true;
+      } catch {
+        // Keep the currently running window alive while an edit is incomplete.
+        return false;
+      }
+    },
     stop() {
-      const job = active;
-      if (!job || job.stopped) return;
-      job.stopped = true;
-      if (!child) return;
-      kill(job, 'SIGTERM');
-      job.killTimer = setTimeout(() => kill(job, 'SIGKILL'), 1500);
-      job.killTimer.unref();
+      pendingReload = null;
+      if (!active || active.finished || active.stopped) return;
+      stopJob(active);
+    },
+    get running() {
+      return busy && child !== null;
     },
   };
+  return api;
 }

@@ -11,6 +11,31 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { registerMcpBridge } from '../dev-server/mcp-bridge.js';
 import { bridgeEndpoint, isBridgeUrl } from '../protocol/bridge.js';
 import { ALL_MCP_TOOL_NAMES } from '../protocol/mcp-tools.js';
+import { resolveMcpLaunch } from '../scripts/mcp-launch.mjs';
+
+test('.mcp.json is portable and mcp-launch resolves platform binaries and staleness', () => {
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  const raw = readFileSync(join(repoRoot, '.mcp.json'), 'utf8');
+  assert.equal(raw.includes('/Users/'), false, '.mcp.json must not contain machine-local paths');
+  const parsed = JSON.parse(raw).mcpServers.forma;
+  assert.equal(parsed.command, 'node');
+  assert.deepEqual(parsed.args, ['scripts/mcp-launch.mjs', '--code-mode']);
+
+  const unixPlan = resolveMcpLaunch(repoRoot, {}, 'linux');
+  assert.ok(unixPlan.binary.endsWith(join('target', 'release', 'forma-mcp')));
+  assert.equal(unixPlan.bridge, join(repoRoot, '.forma', 'bridge.json'));
+
+  const winPlan = resolveMcpLaunch(repoRoot, { FORMA_MCP_BRIDGE: 'custom/bridge.json' }, 'win32');
+  assert.ok(winPlan.binary.endsWith(join('target', 'release', 'forma-mcp.exe')));
+  assert.equal(winPlan.bridge, join(repoRoot, 'custom', 'bridge.json'));
+
+  const missingPlan = resolveMcpLaunch(
+    repoRoot,
+    { FORMA_MCP_BIN: '.forma/nonexistent-forma-mcp' },
+    'darwin',
+  );
+  assert.equal(missingPlan.stale, true);
+});
 
 test('the bridge is announced at the address the server actually listens on', () => {
   assert.deepEqual(bridgeEndpoint({ address: '127.0.0.1', family: 'IPv4', port: 5173 }), {

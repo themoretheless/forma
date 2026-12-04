@@ -58,3 +58,43 @@ fn mcp_clicks_two_buttons_and_switches_backend_and_platform() {
     let snap = app.call_tool("ui_render_snapshot", &json!({})).unwrap();
     assert!(snap["opaqueOrTranslucentPixels"].as_u64().unwrap() > 100);
 }
+
+#[test]
+fn render_snapshot_writes_valid_png_and_rejects_unsafe_paths() {
+    let mut app = McpApp::new();
+    let png_path = std::env::temp_dir().join(format!("forma-mcp-snap-{}.png", std::process::id()));
+    let snap = app
+        .call_tool(
+            "ui_render_snapshot",
+            &json!({
+                "width": 120,
+                "height": 60,
+                "outputPath": png_path.to_string_lossy(),
+            }),
+        )
+        .unwrap();
+    assert_eq!(snap["width"], 120);
+    assert_eq!(snap["height"], 60);
+    let written = std::fs::read(&png_path).unwrap();
+    std::fs::remove_file(&png_path).ok();
+    assert_eq!(&written[0..8], b"\x89PNG\r\n\x1a\n");
+    assert_eq!(&written[12..16], b"IHDR");
+    assert!(written.windows(4).any(|w| w == b"IDAT"));
+    assert_eq!(&written[written.len() - 8..written.len() - 4], b"IEND");
+    assert_eq!(
+        snap["pngByteLength"].as_u64().unwrap(),
+        written.len() as u64
+    );
+
+    for bad in [
+        "../escape.png",
+        "src/overwrite.png",
+        ".forma/not-png.txt",
+        "/etc/forbidden.png",
+    ] {
+        let err = app
+            .call_tool("ui_render_snapshot", &json!({ "outputPath": bad }))
+            .unwrap_err();
+        assert!(!err.is_empty(), "expected rejection for {bad}");
+    }
+}

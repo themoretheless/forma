@@ -1,13 +1,8 @@
 {
   "mcpServers": {
     "forma": {
-      "command": "/Users/themoretheless/Documents/Sources/forma/target/release/forma-mcp",
-      "args": [
-        "--code-mode"
-      ],
-      "env": {
-        "FORMA_MCP_BRIDGE": "/Users/themoretheless/Documents/Sources/forma/.forma/bridge.json"
-      }
+      "command": "node",
+      "args": ["scripts/mcp-launch.mjs", "--code-mode"]
     }
   }
 }

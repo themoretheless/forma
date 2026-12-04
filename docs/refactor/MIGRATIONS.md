@@ -794,3 +794,48 @@
 - Имена `_wgpu_div`, `_wgpu_mod`, `_wgpu_shl`, `_wgpu_shr`, `_wgpu_divisor` заняты в выходном MSL.
 - С тем же аудитом: каждое вычислительное ядро с `var<workgroup>` получает параметр
   `threads_per_threadgroup` и обнуляет эту память перед телом (G-22).
+
+## 44. Zero-copy WASM GPU-массивы, хуки нативного окна и macOS unified titlebar + GPU underlay
+
+- В WASM API `forma::Runtime` добавлены zero-copy typed-array представления геометрии/красок для
+  WebGPU (`4da70630`), проброс событий указателя и колеса над `Canvas`, in-place обновление фигур
+  контролов и хуки `NativeApp` для колёсика/pinch-жестов (`2f29b1a9`).
+- В `forma::native_window` и `NativeGpuRenderer` (`f00e3ba6`) добавлены опция macOS unified titlebar
+  и композитинг пользовательского GPU-слоя под UI (`NativeGpuRenderer::draw_with_underlay` и
+  `NativeApp::draw_gpu_underlay`, принимающие `forma::gpu::Viewport`). В `Cargo.lock` обновлён
+  отозванный (`yanked`) крейт `pin-project-lite 0.2.17 -> 0.2.19`.
+
+## 45. MCP Code Mode по умолчанию, OpenCLI 0.1 (`forma-cli`), PNG-снапшот и переносимый `.mcp.json`
+
+- `forma-mcp` теперь по умолчанию запускается в **Code Mode** (`c698c9e8`): `tools/list` экспортирует
+  2 мета-инструмента (`search` и `execute`) поверх всех 57 инструментов каталога и 3 ресурсов, сохраняя
+  прямой вызов любого инструмента через `tools/call`. Для прежнего плоского списка из 57 схем в
+  `tools/list` предусмотрены `--legacy-tools` или `FORMA_MCP_MODE=tools`.
+- Добавлен бинарник `forma-cli` (`npm run cli -- ...`) и генерация спецификации OpenCLI 0.1 в
+  `protocol/opencli.json` (`npm run opencli`).
+- Инструмент `ui_render_snapshot` (`crates/forma/src/mcp.rs`) принимает необязательный параметр
+  `outputPath` (`.png` внутри `.forma/` или системного temp/scratch-каталога) и возвращает `pngPath`
+  и `pngByteLength` наряду с `fnv1a64`-чексуммой.
+- Конфигурация `.mcp.json` переведена на переносимый скрипт `scripts/mcp-launch.mjs`, который
+  вычисляет пути относительно корня репозитория и автоматически пересобирает `forma-mcp`/`forma-cli`
+  при изменении исходников; правила живой поэтапной вёрстки зафиксированы в `AGENTS.md` и `CLAUDE.md`.
+
+## 46. Режим редактора кода в `TextInput` и тёплый live-reload `rust-runner.js`
+
+- Примитив и встроенный компонент `TextInput` поддерживают сквозные свойства `fontFamily` /
+  `font.family` (`'sans'` | `'mono'`), `lineNumbers` (`Boolean`), `syntax` (`'none'` | `'code'`),
+  `wrap`, `readOnly`, `label`, `direction` и прокрутку колесом во всех слоях: Rust `Runtime` и WASM
+  (`0e0cabc5`, `ec33deba`), JS-компиляторе Studio, инспекторе, автодополнении, HTML-превью и
+  автономном кодогенераторе `forma-build` (`S-28`).
+- `rust-runner.js` и `dev-server/runner-ws.js` используют общий кэш сборки `.forma/rust-runner-target`
+  (`CARGO_TARGET_DIR`) и поддерживают команду `forma:form-update` (при подтверждённом `sessionTrust`)
+  для горячей пересборки и перезапуска запущенной типизированной формы (`contextType`) без сноса
+  окна на промежуточных ошибках разметки.
+
+## 47. Metal MSAA `resolve_target` в `gpu-runtime`
+
+- В `gpu_runtime::CommandEncoder::begin_render_pass` на Metal (`G-24`) включена передача
+  `resolve_target` в `MTLRenderPassColorAttachmentDescriptor` (`setResolveTexture:`,
+  `setResolveLevel:`, `setResolveSlice:`, `MTLStoreActionMultisampleResolve = 2` и
+  `MTLStoreActionStoreAndMultisampleResolve = 3`) с предварительной проверкой `sample_count`,
+  формата, `RENDER_ATTACHMENT` и размеров мип-уровня через error scope.

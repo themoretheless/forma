@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ALL_MCP_TOOL_NAMES } from '../protocol/mcp-tools.js';
 
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const config = JSON.parse(await readFile(new URL('../.mcp.json', import.meta.url), 'utf8'))
   .mcpServers.forma;
 const client = new Client({ name: 'forma-smoke', version: '1.0.0' });
@@ -11,6 +13,7 @@ await client.connect(
   new StdioClientTransport({
     command: config.command,
     args: config.args,
+    cwd: repoRoot,
     env: { ...process.env, ...config.env },
   }),
 );

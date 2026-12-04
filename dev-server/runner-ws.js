@@ -79,6 +79,17 @@ export function registerRunnerWebSockets(server, getClient) {
       runner.run(data?.files, {
         generated: true,
         native: true,
+        state: data?.state,
+        backend: data?.backend ?? selectedBackend,
+        platform: data?.platform ?? selectedPlatform,
+      });
+  });
+  server.ws.on('forma:form-update', (data, sender) => {
+    if (sender === getClient() && data?.sessionTrust === true)
+      runner.update(data?.files, {
+        generated: true,
+        native: true,
+        state: data?.state,
         backend: data?.backend ?? selectedBackend,
         platform: data?.platform ?? selectedPlatform,
       });

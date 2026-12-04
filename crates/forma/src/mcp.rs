@@ -228,6 +228,17 @@ impl McpApp {
         height: Option<u32>,
         scale: Option<f32>,
     ) -> Value {
+        self.render_snapshot_with_output(width, height, scale, None)
+            .unwrap_or_else(|err| json!({ "error": err }))
+    }
+
+    pub fn render_snapshot_with_output(
+        &self,
+        width: Option<u32>,
+        height: Option<u32>,
+        scale: Option<f32>,
+        output_path: Option<&str>,
+    ) -> Result<Value, String> {
         let s = scale.unwrap_or(1.0).clamp(0.25, 4.0);
         let w = width.unwrap_or_else(|| (self.runtime.render_width() * s).round().max(1.0) as u32);
         let h =
@@ -240,7 +251,7 @@ impl McpApp {
             hash ^= b as u64;
             hash = hash.wrapping_mul(0x100000001b3);
         }
-        json!({
+        let mut out = json!({
             "width": w,
             "height": h,
             "scale": s,
@@ -249,7 +260,16 @@ impl McpApp {
             "fnv1a64": format!("{hash:016x}"),
             "backend": self.backend,
             "platform": self.platform,
-        })
+        });
+        if let Some(raw_path) = output_path {
+            let png = encode_rgba_png(w, h, &pixels)?;
+            let saved = write_snapshot_png(raw_path, &png)?;
+            if let Some(obj) = out.as_object_mut() {
+                obj.insert("pngPath".into(), json!(saved));
+                obj.insert("pngByteLength".into(), json!(png.len()));
+            }
+        }
+        Ok(out)
     }
 
     /// Reads a Forma Runtime MCP resource (`forma://ui/source` or `forma://ui/status`).
@@ -433,7 +453,8 @@ impl McpApp {
                 let w = args.get("width").and_then(Value::as_u64).map(|v| v as u32);
                 let h = args.get("height").and_then(Value::as_u64).map(|v| v as u32);
                 let s = args.get("scale").and_then(Value::as_f64).map(|v| v as f32);
-                Ok(self.render_snapshot(w, h, s))
+                let out_path = args.get("outputPath").and_then(Value::as_str);
+                self.render_snapshot_with_output(w, h, s, out_path)
             }
             "ui_events" => {
                 let clear = args.get("clear").and_then(Value::as_bool).unwrap_or(false);
@@ -687,13 +708,17 @@ pub fn runtime_tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "ui_render_snapshot",
-            "description": "Render the current .ui scene to an RGBA pixel buffer and return dimensions, coverage, and deterministic FNV-1a checksum",
+            "description": "Render the current .ui scene to an RGBA pixel buffer (and optionally write a .png file) and return dimensions, coverage, and deterministic FNV-1a checksum",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "width": { "type": "integer" },
                     "height": { "type": "integer" },
-                    "scale": { "type": "number" }
+                    "scale": { "type": "number" },
+                    "outputPath": {
+                        "type": "string",
+                        "description": "Optional .png destination under .forma/ or the OS temp/scratch directory for multimodal visual inspection"
+                    }
                 }
             },
             "annotations": annotations(true)
@@ -749,6 +774,159 @@ pub fn serve_stdio(mut app: McpApp) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn png_crc32(chunk_type: &[u8; 4], data: &[u8]) -> u32 {
+    let mut crc: u32 = 0xffff_ffff;
+    for &byte in chunk_type.iter().chain(data.iter()) {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn push_png_chunk(out: &mut Vec<u8>, chunk_type: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(chunk_type);
+    out.extend_from_slice(data);
+    out.extend_from_slice(&png_crc32(chunk_type, data).to_be_bytes());
+}
+
+pub(crate) fn encode_rgba_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| "PNG dimensions overflow".to_string())?;
+    if width == 0 || height == 0 || rgba.len() != expected {
+        return Err(format!(
+            "Invalid RGBA buffer length {} for {}x{} image",
+            rgba.len(),
+            width,
+            height
+        ));
+    }
+    let row_bytes = (width as usize) * 4;
+    let mut filtered = Vec::with_capacity((row_bytes + 1) * (height as usize));
+    for row in rgba.chunks_exact(row_bytes) {
+        filtered.push(0); // Filter type 0 (None)
+        filtered.extend_from_slice(row);
+    }
+
+    let mut zlib = Vec::with_capacity(filtered.len() + (filtered.len() / 65_535 + 1) * 5 + 6);
+    zlib.extend_from_slice(&[0x78, 0x01]);
+    let chunks: Vec<&[u8]> = if filtered.is_empty() {
+        vec![&[]]
+    } else {
+        filtered.chunks(65_535).collect()
+    };
+    for (idx, block) in chunks.iter().enumerate() {
+        let is_last = idx + 1 == chunks.len();
+        zlib.push(u8::from(is_last));
+        let len = block.len() as u16;
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&(!len).to_le_bytes());
+        zlib.extend_from_slice(block);
+    }
+    let mut s1: u32 = 1;
+    let mut s2: u32 = 0;
+    for &b in &filtered {
+        s1 = (s1 + u32::from(b)) % 65_521;
+        s2 = (s2 + s1) % 65_521;
+    }
+    zlib.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
+
+    let mut png = Vec::with_capacity(zlib.len() + 64);
+    png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    let mut ihdr = [0u8; 13];
+    ihdr[0..4].copy_from_slice(&width.to_be_bytes());
+    ihdr[4..8].copy_from_slice(&height.to_be_bytes());
+    ihdr[8] = 8; // 8-bit
+    ihdr[9] = 6; // RGBA
+    push_png_chunk(&mut png, b"IHDR", &ihdr);
+    push_png_chunk(&mut png, b"IDAT", &zlib);
+    push_png_chunk(&mut png, b"IEND", &[]);
+    Ok(png)
+}
+
+fn write_snapshot_png(raw_path: &str, png: &[u8]) -> Result<String, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (raw_path, png);
+        Err("Writing PNG files is not supported on wasm32".into())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::fs;
+        use std::path::Component;
+
+        let trimmed = raw_path.trim();
+        if trimmed.is_empty() || trimmed.contains('\0') {
+            return Err("outputPath must be a non-empty .png path".into());
+        }
+        if !trimmed.to_ascii_lowercase().ends_with(".png") {
+            return Err("outputPath must end with .png".into());
+        }
+        let candidate = Path::new(trimmed);
+        if candidate
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err("outputPath must not contain '..' segments".into());
+        }
+
+        let target = if candidate.is_relative() {
+            let mut comps = candidate.components();
+            let first = comps.next();
+            let under_forma = matches!(
+                first,
+                Some(Component::Normal(seg)) if seg == ".forma"
+            ) && comps.next().is_some();
+            if !under_forma {
+                return Err(
+                    "Relative outputPath must be inside .forma/ (e.g. .forma/snapshot.png)".into(),
+                );
+            }
+            std::env::current_dir()
+                .map_err(|e| e.to_string())?
+                .join(candidate)
+        } else {
+            let temp_root = std::env::temp_dir();
+            let temp_canon = fs::canonicalize(&temp_root).unwrap_or(temp_root.clone());
+            let mut ancestor = candidate;
+            while !ancestor.exists() {
+                ancestor = ancestor
+                    .parent()
+                    .ok_or_else(|| "Invalid absolute outputPath".to_string())?;
+            }
+            let ancestor_canon = fs::canonicalize(ancestor).map_err(|e| e.to_string())?;
+            let ancestor_norm = ancestor_canon.to_string_lossy().replace('\\', "/");
+            let in_temp =
+                ancestor_canon.starts_with(&temp_canon) || candidate.starts_with(&temp_root);
+            let in_brain = ancestor_norm.contains("/.gemini/antigravity/brain/");
+            if !in_temp && !in_brain {
+                return Err(
+                    "Absolute outputPath must reside inside OS temp directory or agent scratch directory"
+                        .into(),
+                );
+            }
+            candidate.to_path_buf()
+        };
+
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
+        }
+        if fs::symlink_metadata(&target).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err("Refusing to overwrite symlink at outputPath".into());
+        }
+        fs::write(&target, png).map_err(|e| format!("Failed to write PNG snapshot: {e}"))?;
+        Ok(target.to_string_lossy().into_owned())
+    }
 }
 
 #[cfg(test)]

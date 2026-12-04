@@ -142,3 +142,70 @@ test('rust runner terminates the Unix process group and guards against stale clo
   assert.match(events.at(-1).text, /уже запущен/);
   children[2].emit('close', 0, null);
 });
+
+test('rust runner shares warm CARGO_TARGET_DIR and live-reloads generated forms safely', async () => {
+  const spawns = [],
+    signals = [],
+    written = [],
+    children = [];
+  const runner = createRustRunner(() => {}, {
+    platform: 'darwin',
+    targetDir: '/tmp/forma-shared-target',
+    async mkdtemp(prefix) {
+      return `${prefix}${children.length + 1}`;
+    },
+    async mkdir() {},
+    async writeFile(dest, content) {
+      written.push([dest, content]);
+    },
+    async rm() {},
+    kill(...args) {
+      signals.push(args);
+    },
+    spawn(...args) {
+      spawns.push(args);
+      const child = new EventEmitter();
+      child.pid = 500 + children.length;
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = sig => signals.push([child.pid, sig]);
+      children.push(child);
+      return child;
+    },
+  });
+
+  const makeFiles = title => ({
+    'Cargo.toml':
+      '[package]\nname="a"\nversion="0.1.0"\n[features]\nnative=["forma/native"]\n[dependencies]\nforma={path="../crates/forma"}\n',
+    'src/main.rs': 'fn main(){}',
+    'ui/Form.ui': `component Form { contextType:'crate::Vm'; Frame { width: 200; height: 80; Text { text: '${title}'; } } }`,
+  });
+
+  await runner.run(makeFiles('v1'), { generated: true, native: true });
+  assert.equal(spawns.length, 1);
+  assert.equal(spawns[0][2].env.CARGO_TARGET_DIR, '/tmp/forma-shared-target');
+
+  // An invalid intermediate edit keeps the current window alive without signalling SIGTERM.
+  assert.equal(runner.update({ ...makeFiles('broken'), 'ui/Form.ui': 'component Form {' }), false);
+  assert.deepEqual(signals, []);
+
+  // A valid update stops the old process group and launches the latest revision once it closes.
+  assert.equal(runner.update(makeFiles('v2')), true);
+  assert.equal(runner.update(makeFiles('v3')), true);
+  assert.deepEqual(signals, [[-500, 'SIGTERM']]);
+  children[0].emit('close', null, 'SIGTERM');
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(spawns.length, 2);
+  assert.equal(spawns[1][2].env.CARGO_TARGET_DIR, '/tmp/forma-shared-target');
+  assert.ok(
+    written.some(([dest, src]) => dest.endsWith('forma_generated.rs') && src.includes('v3')),
+  );
+
+  // Manual stop cancels any pending reload instead of respawning.
+  assert.equal(runner.update(makeFiles('v4')), true);
+  runner.stop();
+  children[1].emit('close', null, 'SIGTERM');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(spawns.length, 2);
+});

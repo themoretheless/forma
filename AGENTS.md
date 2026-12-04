@@ -25,7 +25,7 @@ When creating, editing, or debugging `.ui` components, design states, or applica
 4. **Verify diagnostics, layout, and pixels after EVERY stage:**
    - After each stage, check `diagnostics_read` and `ide_status` — fix any syntax, type, or unknown-property error immediately before moving to the next stage.
    - Check actual measured geometry and spacing (`component_tree`, `component_spacing`, `vector_status`) to catch zero-sized frames, clipped text, overlapping coordinates, or broken Grid/Stack tracks.
-   - For runtime/embedded verification, load the scene into the embedded Forma Runtime (`ui_source_write`) and verify `ui_controls`, `ui_accessibility_tree`, and `ui_render_snapshot` (dimensions and non-zero pixel coverage).
+   - For runtime/embedded verification, load the scene into the embedded Forma Runtime (`ui_source_write`) and verify `ui_controls`, `ui_accessibility_tree`, and `ui_render_snapshot` (dimensions, non-zero pixel coverage, and optional `outputPath: ".forma/snapshots/<stage>.png"` to inspect the rendered PNG frame directly with `read_file`).
    - If disk files in the repo (`studio-controls/`, `studio-ui/`, `crates/forma/controls/`, examples) also need to be persisted for Git, sync the verified source from Studio (`file_read` / `project_read`) back to the repository files AFTER live verification succeeds.
 
 ## Tooling Quick Reference

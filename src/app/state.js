@@ -108,6 +108,7 @@ export function createStudioState({
     inspectorNote: '',
     saveTimer: undefined,
     compileTimer: undefined,
+    trust: /** @type {any} */ (null),
     shellDisposed: false,
     persistView() {
       writeStorage(

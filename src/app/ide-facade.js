@@ -18,6 +18,7 @@ export function attachStudioBridges({
 }) {
   const { workspace, output, editor, tree, inspector, canvas, preview } = services;
   const trust = createProjectTrust(message => globalThis.confirm?.(message) ?? false);
+  appState.trust = trust;
   const ideCommand = createIdeCommands({
     $,
     hot,
