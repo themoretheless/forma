@@ -309,9 +309,23 @@ jobs:
           name: forma-ios-simulator
           path: ${{ runner.temp }}/forma-ios-simulator.tar.gz
           retention-days: 3
+      - name: Exercise iOS chooser and button on a simulator
+        id: ios_smoke
+        timeout-minutes: 12
+        run: |
+          brew install cameroncooke/axe/axe imagemagick
+          bash scripts/ios-simulator-smoke.sh target/aarch64-apple-ios-sim/release/Forma.app "$RUNNER_TEMP/forma-ios-screens"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always() && steps.ios_smoke.outcome != 'skipped'
+        with:
+          name: forma-ios-screens
+          path: ${{ runner.temp }}/forma-ios-screens
+          retention-days: 3
       - name: Prepare benchmark dependencies
+        if: success() || steps.ios_smoke.outcome == 'failure'
         run: npm ci && npm --prefix packages/svet ci
       - name: Measure nine workloads on idle Metal host
+        if: success() || steps.ios_smoke.outcome == 'failure'
         run: bash scripts/idle-benchmarks.sh "$RUNNER_TEMP/forma-idle"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()
