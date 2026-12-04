@@ -57,16 +57,16 @@ launch_scroll() {
 }
 launch_scroll
 capture scroll-before
-axe drag --start-x 30 --start-y 56 --end-x 30 --end-y 34 --udid "$udid"
+axe drag --start-x 48 --start-y 86 --end-x 48 --end-y 64 --udid "$udid"
 sleep 1
 capture scroll-single
-sample=10x6+15+51
+sample=10x6+52+80
 [[ "$(region scroll-before "$sample")" != "$(region scroll-single "$sample")" ]]
 launch_scroll
 capture scroll-reset
 [[ "$(region scroll-before "$sample")" == "$(region scroll-reset "$sample")" ]]
-axe gesture two-finger-swipe -x 30 -y 56 --x2 48 --y2 56 \
-  --end-x 30 --end-y 34 --end-x2 48 --end-y2 34 --udid "$udid"
+axe gesture two-finger-swipe -x 48 -y 86 --x2 72 --y2 86 \
+  --end-x 48 --end-y 64 --end-x2 72 --end-y2 64 --udid "$udid"
 sleep 1
 capture scroll-double
 [[ "$(region scroll-single "$sample")" == "$(region scroll-double "$sample")" ]]
