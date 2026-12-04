@@ -1,0 +1,18 @@
+
+> svet-engine@0.3.8 bench:scaling
+> npm run build:package && node scripts/bench-graph-scaling.mjs
+
+
+> svet-engine@0.3.8 build:package
+> node scripts/build-package.mjs
+
+                                                              1000    4000   16000   64000   growth
+1 effect reading N signals: first run, per read               1735     176     220     395   2.2x
+1 effect reading N signals: rerun, per read                    362     221     182     160   0.7x
+1 effect reading N signals twice each: rerun, per read         111     152     176     212   1.9x
+batch of N writes read by 1 effect, per write                  723     294     447     577   2.0x
+N effects on one signal: create, per effect                   1646    1130    1067    1527   1.4x
+N effects on one signal: dispose, per effect                  1019     257     333     355   1.4x
+N computeds on one signal: create + read, per computed        1662     423     499     433   1.0x
+N computeds on one signal: dispose, per computed               347     151     184     192   1.3x
+1 write fanning out to N effects, per effect                   405     353     404     735   2.1x

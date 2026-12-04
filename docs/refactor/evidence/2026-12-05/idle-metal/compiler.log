@@ -1,0 +1,49 @@
+{
+  "node": "v22.23.2",
+  "fixtureSha256": "8b910c2573c72929ff548268beab6c63bff6b2ce97e31477c1998b494e7a4f73",
+  "generatedSha256": "f25781ee38963f83e3957c254ddef550ac39c82293f3883bd11028c0468343fa",
+  "gcExposed": false,
+  "samples": [
+    {
+      "msPerCompile": 0.9329090000000001,
+      "heapDeltaBytes": 18769368,
+      "rssBytes": 136921088
+    },
+    {
+      "msPerCompile": 0.8913512500000002,
+      "heapDeltaBytes": 12063248,
+      "rssBytes": 154370048
+    },
+    {
+      "msPerCompile": 0.823241916,
+      "heapDeltaBytes": 11488608,
+      "rssBytes": 172752896
+    },
+    {
+      "msPerCompile": 0.904569,
+      "heapDeltaBytes": -19792224,
+      "rssBytes": 172474368
+    },
+    {
+      "msPerCompile": 1.2313159999999999,
+      "heapDeltaBytes": 5428792,
+      "rssBytes": 172474368
+    },
+    {
+      "msPerCompile": 1.0184288339999994,
+      "heapDeltaBytes": 6167096,
+      "rssBytes": 173359104
+    },
+    {
+      "msPerCompile": 0.6910639999999993,
+      "heapDeltaBytes": 21052968,
+      "rssBytes": 173867008
+    }
+  ],
+  "medianMs": 0.904569,
+  "notes": [
+    "Seven batches, 500 compiles each after 100 warmups",
+    "Heap deltas include temporary garbage; not allocated-byte counts or retained memory",
+    "Renderer, GPU and font metrics are not measured by this fixed-size fixture"
+  ]
+}

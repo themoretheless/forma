@@ -1,0 +1,32 @@
+[
+  {
+    "count": 1,
+    "mode": "one-shot",
+    "medianMs": 0.8811748599999994
+  },
+  {
+    "count": 1,
+    "mode": "session",
+    "medianMs": 0.32388764000000037
+  },
+  {
+    "count": 64,
+    "mode": "one-shot",
+    "medianMs": 6.165625
+  },
+  {
+    "count": 64,
+    "mode": "session",
+    "medianMs": 4.714654199999996
+  },
+  {
+    "count": 256,
+    "mode": "one-shot",
+    "medianMs": 34.88647199999999
+  },
+  {
+    "count": 256,
+    "mode": "session",
+    "medianMs": 22.939583333333456
+  }
+]

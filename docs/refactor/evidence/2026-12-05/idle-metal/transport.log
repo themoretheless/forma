@@ -1,0 +1,32 @@
+[
+  {
+    "count": 1,
+    "sourceBytes": 361,
+    "templateBytes": 6861,
+    "transportSha256": "9305921927d2b95019fa385198e2c647fdd2318226330ff37d58caf61f576b8e"
+  },
+  {
+    "count": 8,
+    "sourceBytes": 2510,
+    "templateBytes": 54946,
+    "transportSha256": "4887cd521950b4d580f1648fc98f37bef48d35152cb858de13b537c60110471a"
+  },
+  {
+    "count": 32,
+    "sourceBytes": 9900,
+    "templateBytes": 219752,
+    "transportSha256": "c68d3653dac616d50be55c44b472161d4b56e7611c38d4f249586dbda73f2ae5"
+  },
+  {
+    "count": 96,
+    "sourceBytes": 29612,
+    "templateBytes": 659240,
+    "transportSha256": "7ff52c350c9945a7eb72fe7b700540ee8d62d858388d319e6ed388e3b9ca6521"
+  },
+  {
+    "count": 256,
+    "sourceBytes": 79048,
+    "templateBytes": 1758116,
+    "transportSha256": "80e6217a822e6c84e3d80cd807c1a6ed55b375ff7ee02225e062f1fb571171dc"
+  }
+]
