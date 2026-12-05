@@ -3,6 +3,9 @@
 const tokens =
   /(\/\/.*$|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\b\d+(?:\.\d+)?\b|\b(?:fn|let|for|if|else|return|match|module|function|struct|impl|true|false|continue|break|while|in|yield)\b|[\w$]+(?=\s*\())/g;
 
+const keyword =
+  /^(?:fn|let|for|if|else|return|match|module|function|struct|impl|true|false|continue|break|while|in|yield)$/;
+
 function paint(line, source, syntax) {
   let offset = 0;
   if (syntax)
@@ -13,9 +16,9 @@ function paint(line, source, syntax) {
         ? 'code-comment'
         : /^["'\d]/.test(value)
           ? 'code-literal'
-          : /^\s*\(/.test(source.slice(match.index + value.length))
-            ? 'code-function'
-            : 'code-keyword';
+          : keyword.test(value) || !/^\s*\(/.test(source.slice(match.index + value.length))
+            ? 'code-keyword'
+            : 'code-function';
       token.textContent = value;
       line.append(source.slice(offset, match.index), token);
       offset = match.index + value.length;
@@ -23,9 +26,23 @@ function paint(line, source, syntax) {
   line.append(source.slice(offset) || (source ? '' : '\u200b'));
 }
 
+// The inline-start padding written on the control itself, which would override the stylesheet
+// rule that moves the text past the gutter.
+function inlineStartPadding(style) {
+  if (style.paddingInlineStart) return style.paddingInlineStart;
+  if (style.paddingLeft) return style.paddingLeft;
+  const sides = String(style.padding ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return sides[sides.length === 4 ? 3 : sides.length > 1 ? 1 : 0] ?? '';
+}
+
 export function decorateCodeInput(input) {
   const box = document.createElement('div');
   box.className = 'preview-code-input';
+  // The canvas measures the control against the container around this wrapper.
+  box.dataset.coordinateProxy = '';
   for (const prop of [
     'width',
     'height',
@@ -54,6 +71,8 @@ export function decorateCodeInput(input) {
   const numbered = input.dataset.lineNumbers === 'true';
   const syntax = input.dataset.syntax === 'code';
   gutter.hidden = !numbered;
+  const ownPadding = numbered ? inlineStartPadding(input.style) : '';
+  if (ownPadding) input.style.paddingInlineStart = `calc(var(--gutter) + ${ownPadding})`;
   mirror.dir = input.dir;
   Object.assign(mirror.style, {
     fontFamily: input.style.fontFamily,

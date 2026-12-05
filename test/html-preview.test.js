@@ -343,6 +343,24 @@ test('TextInput accepts code-editor properties in HTML preview and rejects inval
   assert.equal(code.dataset.syntax, 'code');
   assert.equal(code.ariaLabel, 'Код');
   assert.equal(code.dir, 'ltr');
+  assert.equal(box.dataset.coordinateProxy, '');
+
+  const [keywordCall, keywordMirror] = input("multiline: true; syntax: 'code';").children;
+  keywordCall.value = 'if (x) cube(1)';
+  keywordCall.fire('input');
+  assert.deepEqual(
+    keywordMirror.children[0].children
+      .filter(n => n?.className)
+      .map(n => [n.textContent, n.className]),
+    [
+      ['if', 'code-keyword'],
+      ['cube', 'code-function'],
+      ['1', 'code-literal'],
+    ],
+  );
+
+  const padded = input('multiline: true; lineNumbers: true; padding: 8;').children[0];
+  assert.equal(padded.style.paddingInlineStart, 'calc(var(--gutter) + 8px)');
 
   assert.throws(
     () => input("fontFamily: 'serif';"),

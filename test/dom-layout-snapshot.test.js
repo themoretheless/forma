@@ -132,3 +132,25 @@ test('an empty project still builds the catalog once', () => {
   assert.equal(catalog({}), 1);
   assert.equal(catalog({}), 1);
 });
+
+test('a decorated code input is measured against the container around its wrapper', () => {
+  const root = element(0, ['frame'], rect(0, 0, 400, 300));
+  const frame = element(1, ['frame'], rect(40, 30, 300, 200), root);
+  const wrapper = {
+    dataset: { coordinateProxy: '' },
+    classList: ['preview-code-input'],
+    parentElement: frame,
+    getBoundingClientRect: () => rect(56, 46, 200, 120),
+  };
+  const code = element(2, ['input'], rect(56, 46, 200, 120), wrapper);
+  const snapshot = domLayoutSnapshot(
+    preview({
+      box: rect(0, 0, 400, 300),
+      offsetWidth: 400,
+      offsetHeight: 300,
+      elements: [root, frame, code],
+    }),
+  );
+  assert.deepEqual(snapshot.controls[0].bounds, [56, 46, 200, 120]);
+  assert.deepEqual(snapshot.controls[0].coordinateBox, [40, 30, 300, 200]);
+});

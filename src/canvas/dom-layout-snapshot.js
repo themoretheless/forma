@@ -32,7 +32,10 @@ export function domLayoutSnapshot(preview) {
     if (el === rootEl) continue;
     const start = Number(el.dataset.start);
     const bounds = box(el.getBoundingClientRect());
-    const coordinateBox = box((el.parentElement ?? preview).getBoundingClientRect());
+    let holder = el.parentElement;
+    // A decorating wrapper shares the control's rect; coordinates belong to the container above.
+    while (holder?.dataset?.coordinateProxy !== undefined) holder = holder.parentElement;
+    const coordinateBox = box((holder ?? preview).getBoundingClientRect());
     const isContainer = [...el.classList].some(c => CONTAINER_CLASSES.has(c));
     if (isContainer) containers.push({ start, bounds, coordinateBox });
     else controls.push({ index: controls.length, start, bounds, coordinateBox });
