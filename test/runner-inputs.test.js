@@ -225,3 +225,50 @@ test('rust runner shares warm CARGO_TARGET_DIR and live-reloads generated forms 
   await tick();
   assert.equal(spawns.length, 4);
 });
+
+test('rust runner type-checks the candidate on Windows and removes a rejected candidate directory', async () => {
+  const spawns = [],
+    removed = [],
+    children = [];
+  const runner = createRustRunner(() => {}, {
+    platform: 'win32',
+    targetDir: 'C:/forma-target',
+    async mkdtemp(prefix) {
+      return `${prefix}${children.length + 1}`;
+    },
+    async mkdir() {},
+    async writeFile() {},
+    async rm(directory) {
+      removed.push(directory);
+    },
+    spawn(...args) {
+      spawns.push(args);
+      const child = new EventEmitter();
+      child.pid = 700 + children.length;
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => {};
+      children.push(child);
+      return child;
+    },
+  });
+  const files = title => ({
+    'Cargo.toml':
+      '[package]\nname="a"\nversion="0.1.0"\n[dependencies]\nforma={path="../crates/forma"}\n',
+    'src/main.rs': 'fn main(){}',
+    'ui/Form.ui': `component Form { contextType:'crate::Vm'; Frame { width: 200; height: 80; Text { text: '${title}'; } } }`,
+  });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await runner.run(files('v1'), { generated: true });
+  assert.equal(runner.update(files('v2')), true);
+  await tick();
+  assert.equal(spawns[1][1][0], 'check');
+  const candidateDirectory = spawns[1][2].cwd;
+  children[1].emit('close', 101);
+  await tick();
+  assert.deepEqual(removed, [candidateDirectory], 'a failed candidate leaves no directory behind');
+  assert.equal(runner.running, true, 'the running window survives a rejected candidate');
+  runner.stop();
+  children[0].emit('close', null, 'SIGTERM');
+  await tick();
+});

@@ -119,7 +119,10 @@ export function createRustRunner(send, dependencies = {}) {
     try {
       directory = await writeProject(staged);
       if (candidate !== job || active !== owner) return;
-      const args = ['build', '--offline', ...(options.native ? ['--features', 'native'] : [])];
+      // Windows cannot overwrite the executable of the window that keeps running, so there the
+      // candidate is only type-checked; `cargo run` links it after the old window stops.
+      const verb = platform === 'win32' ? 'check' : 'build';
+      const args = [verb, '--offline', ...(options.native ? ['--features', 'native'] : [])];
       const proc = spawnProcess('cargo', args, {
         cwd: directory,
         detached: grouped,

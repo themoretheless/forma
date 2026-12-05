@@ -21,7 +21,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { registerMcpBridge } from '../dev-server/mcp-bridge.js';
 import { bridgeEndpoint, isBridgeUrl } from '../protocol/bridge.js';
 import { ALL_MCP_TOOL_NAMES } from '../protocol/mcp-tools.js';
-import { resolveMcpLaunch } from '../scripts/mcp-launch.mjs';
+import { ensureMcpBinary, resolveMcpLaunch } from '../scripts/mcp-launch.mjs';
 
 test('.mcp.json is portable and mcp-launch resolves platform binaries and staleness', () => {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -68,6 +68,29 @@ test('MCP launcher checks both executables and embedded README changes', t => {
     utimesSync(readme, 1001, 1001);
     assert.equal(resolveMcpLaunch(dir, {}, platform).stale, true);
   }
+});
+
+test('a successful launcher build marks both executables fresh even when cargo relinks one', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'forma-mcp-fresh-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, 'target', 'release');
+  mkdirSync(bin, { recursive: true });
+  const mcp = join(bin, 'forma-mcp'),
+    cli = join(bin, 'forma-cli'),
+    source = join(dir, 'README.md');
+  for (const file of [mcp, cli, source]) writeFileSync(file, '');
+  utimesSync(cli, 1000, 1000);
+  utimesSync(source, 2000, 2000);
+  utimesSync(mcp, 3000, 3000);
+  assert.equal(resolveMcpLaunch(dir, {}, 'linux').stale, true);
+  const builds = [];
+  const plan = ensureMcpBinary(dir, {}, 'linux', (...args) => {
+    builds.push(args);
+    return { status: 0 };
+  });
+  assert.equal(builds.length, 1);
+  assert.equal(plan.stale, false);
+  assert.equal(resolveMcpLaunch(dir, {}, 'linux').stale, false);
 });
 
 test('the bridge is announced at the address the server actually listens on', () => {

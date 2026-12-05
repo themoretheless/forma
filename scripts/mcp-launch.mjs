@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync, utimesSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { root } from './versions.mjs';
@@ -56,10 +56,16 @@ export function resolveMcpLaunch(repoRoot = root, env = process.env, platform = 
   const cliMtime = existsSync(cli) ? statSync(cli).mtimeMs : 0;
   const oldest = Math.min(binMtime, cliMtime);
   const stale = oldest === 0 || oldest < newestMcpSourceMtimeMs(repoRoot);
-  return { binary, bridge, stale };
+  const built = [join(targetDir, 'release', exe), cli];
+  return { binary, bridge, stale, built };
 }
 
-export function ensureMcpBinary(repoRoot = root, env = process.env, platform = process.platform) {
+export function ensureMcpBinary(
+  repoRoot = root,
+  env = process.env,
+  platform = process.platform,
+  runBuild = spawnSync,
+) {
   const plan = resolveMcpLaunch(repoRoot, env, platform);
   if (!plan.stale) return plan;
   const baseArgs = [
@@ -75,13 +81,13 @@ export function ensureMcpBinary(repoRoot = root, env = process.env, platform = p
     'forma-cli',
   ];
   // Redirect build output to stderr (fd 2) so stdio JSON-RPC on stdout stays clean.
-  let build = spawnSync('cargo', [...baseArgs, '--offline'], {
+  let build = runBuild('cargo', [...baseArgs, '--offline'], {
     cwd: repoRoot,
     env,
     stdio: ['ignore', 2, 2],
   });
   if (build.status !== 0) {
-    build = spawnSync('cargo', baseArgs, {
+    build = runBuild('cargo', baseArgs, {
       cwd: repoRoot,
       env,
       stdio: ['ignore', 2, 2],
@@ -91,6 +97,10 @@ export function ensureMcpBinary(repoRoot = root, env = process.env, platform = p
     process.stderr.write('forma-mcp build failed before launching MCP server\n');
     process.exit(build.status ?? 1);
   }
+  // Cargo leaves an up-to-date executable untouched, so after an edit that relinks only one of
+  // the two the other would look stale forever. A successful build vouches for both.
+  const now = new Date();
+  for (const output of plan.built) if (existsSync(output)) utimesSync(output, now, now);
   return resolveMcpLaunch(repoRoot, env, platform);
 }
 
