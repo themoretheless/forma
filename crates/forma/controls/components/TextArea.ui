@@ -1,9 +1,12 @@
 // Controlled multiline skin. Host editing/IME adapters are separate.
 component TextArea : TextField {
     width: 304; height: 96; fontSize: 14;
+    fontFamily: 'sans'; syntax: 'none';
+    lineNumbers: false; wrap: false; readOnly: false;
     override content: MultilineValue {
         value: props.value; placeholder: props.placeholder;
         color: props.textColor; placeholderColor: props.placeholderColor;
-        fontSize: props.fontSize;
+        fontSize: props.fontSize; fontFamily: props.fontFamily; syntax: props.syntax;
+        lineNumbers: props.lineNumbers; wrap: props.wrap; readOnly: props.readOnly;
     };
 }

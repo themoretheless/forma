@@ -62,6 +62,31 @@ test('Textarea accepts line breaks, while single-line paste normalizes them', ()
     }
   }
 });
+test('CodeEditor edits multiline code, and readOnly on TextArea and CodeEditor keeps the value', () => {
+  const { model, compiled } = field('CodeEditor');
+  try {
+    for (const prop of [/fontFamily: '?mono'?;/, /syntax: 'code';/, /lineNumbers: true;/])
+      assert.match(compiled.template, prop, `CodeEditor forwards ${prop} to TextInput`);
+    model.focus_control(0);
+    model.text_key('a', false, true);
+    model.text_insert('fn main() {}');
+    model.text_key('Enter', false, false);
+    assert.equal(model.text_value(0), 'fn main() {}\n');
+  } finally {
+    model.free();
+  }
+  for (const type of ['TextArea', 'CodeEditor']) {
+    const readOnly = field(type, 'readOnly:true;');
+    try {
+      assert.match(readOnly.compiled.template, /readOnly: true;/);
+      readOnly.model.focus_control(0);
+      readOnly.model.text_insert('x');
+      assert.equal(readOnly.model.text_value(0), 'Привет');
+    } finally {
+      readOnly.model.free();
+    }
+  }
+});
 test('disabled fields reject text, pointer selection works, and edits survive unrelated snapshot compilation', () => {
   const disabled = field('TextField', 'disabled:true;').model;
   try {

@@ -2,11 +2,15 @@
 component MultilineValue {
     value: ''; placeholder: 'Введите текст'; color: state.theme.text;
     placeholderColor: state.theme.textMuted; fontSize: 14;
+    fontFamily: 'sans'; syntax: 'none';
+    lineNumbers: false; wrap: false; readOnly: false;
     Frame { padding: 10 12;
         TextInput {
             value: props.value; placeholder: props.placeholder;
             color: props.color; placeholderColor: props.placeholderColor;
             fontSize: props.fontSize; multiline: true;
+            fontFamily: props.fontFamily; syntax: props.syntax;
+            lineNumbers: props.lineNumbers; wrap: props.wrap; readOnly: props.readOnly;
         }
     }
 }

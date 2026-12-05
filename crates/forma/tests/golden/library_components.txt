@@ -37,6 +37,13 @@ ChoiceIndicator: ERROR A control requires a Rectangle root
   indeterminate: false -> ERROR A control requires a Rectangle root
   round: true -> ERROR A control requires a Rectangle root
   round: false -> ERROR A control requires a Rectangle root
+CodeEditor: loads, 1 control(s)
+  lineNumbers: true -> loads, 1 control(s)
+  lineNumbers: false -> loads, 1 control(s)
+  wrap: true -> loads, 1 control(s)
+  wrap: false -> loads, 1 control(s)
+  readOnly: true -> loads, 1 control(s)
+  readOnly: false -> loads, 1 control(s)
 CodeLine: loads, 1 control(s)
   disabled: true -> loads, 1 control(s)
   disabled: false -> loads, 1 control(s)
@@ -78,6 +85,12 @@ MenuItem: loads, 1 control(s)
   selected: false -> loads, 1 control(s)
 MessageContent: ERROR A control requires a Rectangle root
 MultilineValue: ERROR A control requires a Rectangle root
+  lineNumbers: true -> ERROR A control requires a Rectangle root
+  lineNumbers: false -> ERROR A control requires a Rectangle root
+  wrap: true -> ERROR A control requires a Rectangle root
+  wrap: false -> ERROR A control requires a Rectangle root
+  readOnly: true -> ERROR A control requires a Rectangle root
+  readOnly: false -> ERROR A control requires a Rectangle root
 NavigationItem: loads, 1 control(s)
   selected: true -> loads, 1 control(s)
   selected: false -> loads, 1 control(s)
@@ -151,6 +164,12 @@ TableRow: loads, 1 control(s)
   disabled: true -> loads, 1 control(s)
   disabled: false -> loads, 1 control(s)
 TextArea: loads, 1 control(s)
+  lineNumbers: true -> loads, 1 control(s)
+  lineNumbers: false -> loads, 1 control(s)
+  wrap: true -> loads, 1 control(s)
+  wrap: false -> loads, 1 control(s)
+  readOnly: true -> loads, 1 control(s)
+  readOnly: false -> loads, 1 control(s)
   error: true -> loads, 1 control(s)
   error: false -> loads, 1 control(s)
   showIcon: true -> loads, 1 control(s)

@@ -71,7 +71,7 @@ CLI экспортирует исходные демонстрационные �
 |---|---|---|---|
 | TextField с label/helper/suffix, error-field, 223–235 | TextField → FieldContent → FieldValue → TextInput | Набор, caret/selection, drag, Home/End, Delete/Backspace, undo/redo, clipboard | Тот же Runtime в native; label/helper/error association и прикладная валидация остаются у хоста |
 | SearchField с иконкой и Kbd, 308–312 | SearchField и отдельные Icon/Label/TextInput | Полноценный обычный ввод и clipboard | Команда поиска и shortcut принадлежат приложению |
-| Textarea, 328–330 | TextArea → MultilineValue → TextInput | Несколько строк, Enter, выделение, прокрутка за кареткой | Общий native Runtime; автоматического wrap ещё нет |
+| Textarea, 328–330 | TextArea → MultilineValue → TextInput; CodeEditor : TextArea | Несколько строк, Enter, выделение, прокрутка за кареткой; `wrap`, `readOnly`, моноширинный шрифт, номера строк и подсветка кода передаются в TextInput | Общий native Runtime |
 | Slider, 331–334 | `Slider`, `SliderTrack`; один процент value задаёт заливку и ручку | `RangeValue`: drag, capture, стрелки, Home/End, PageUp/PageDown, clamp/step | `RangeModel` доступна; native-хост переводит координаты и клавиши в модель, передаёт новый value |
 | NumberStepper, 335–341 | `patterns.numberStepper()`: NumberValue и две IconButton | Plus/minus обновляют ту же модель диапазона, что и Slider | `RangeModel` доступна; native-связь с вводом, press-repeat и редактирование числа ещё нужны |
 | Select, 313–327 | `SelectTrigger`, `MenuItem`, Surface | Открытие, выбор, стрелки/Home/End, Escape и возврат focus к trigger внутри секции | `SingleSelection` доступна; общий popup layer, anchor placement, outside-click и typeahead ещё нужны обоим хостам |

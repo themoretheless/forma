@@ -1,0 +1,7 @@
+// Multiline code editor: monospace text, line numbers and lexical highlighting.
+component CodeEditor : TextArea {
+    width: 360; height: 160; fontSize: 13;
+    placeholder: '// Код';
+    fontFamily: 'mono'; syntax: 'code';
+    lineNumbers: true; wrap: false; readOnly: false;
+}

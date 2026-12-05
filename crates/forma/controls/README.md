@@ -76,7 +76,7 @@ cargo run --offline --release --manifest-path crates/forma/Cargo.toml --features
 | Основа | `Surface`, `Button`, `Card`, `Separator`, `ColorSwatch` |
 | Кнопки | `PrimaryButton`, `SecondaryButton`, `GhostButton`, `DangerButton`, `IconButton`, `LeadingIconButton`, `PrimaryIconButton`, `LoadingButton` |
 | Выбор | `Checkbox`, `RadioButton`, `Switch`, `Chip`, `SegmentButton`, `TabButton`, `FormattingButton` |
-| Поля и диапазон | `TextField`, `SearchField`, `TextArea`, `SelectTrigger`, `Slider`, `NumberValue` |
+| Поля и диапазон | `TextField`, `SearchField`, `TextArea`, `CodeEditor`, `SelectTrigger`, `Slider`, `NumberValue` |
 | Навигация | `NavigationItem`, `PageButton`, `TreeItem`, `MenuItem`, `DisclosureHeader` |
 | Данные и сообщения | `TableHeader`, `TableRow`, `CodeLine`, `Badge`, `Avatar`, `ProgressBar`, `Alert`, `Toast`, `Tooltip`, `EmptyState`, `Skeleton`, `Spinner` |
 | Оболочки | `WindowHeader`, `ToolbarSurface`, `StatusBar`, `DialogSurface`, `Splitter`, `StatusDot`, `Keycap` |
@@ -129,6 +129,7 @@ component Demo {
 | `branch`, `expanded`, `selected`, `indent` | TreeItem; отступ задаётся в пикселях, иконка — через `icon` |
 | `value`, `placeholder`, `error`, `suffix`, `showIcon`, `icon` | TextField/SearchField; value — строка |
 | `value`, `placeholder` | TextArea; явные переносы строк сохраняются |
+| `fontFamily`, `syntax`, `lineNumbers`, `wrap`, `readOnly` | TextArea и CodeEditor; передаются в многострочный TextInput. У CodeEditor по умолчанию `mono`, `code` и номера строк |
 | `value`, `expanded` | SelectTrigger/DisclosureHeader; подпись берётся из value |
 | `tone` | Badge: neutral/accent/success/warning/danger; Alert: accent/success/warning/danger |
 
