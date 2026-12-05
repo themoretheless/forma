@@ -842,7 +842,7 @@ impl Editor {
         let caret = self.model.caret();
         let active_row = value[..caret].bytes().filter(|&b| b == b'\n').count();
         if gutter > 0. && focused && selection.is_empty() {
-            let active_py = y + self.top() + active_row as f32 * lh - self.offset[1];
+            let active_py = y + self.top() + p[1] - self.offset[1];
             if active_py + lh > y && active_py < y + h {
                 out.push(rect(text_x, active_py, text_w, lh, [40, 38, 35, 180]));
             }
@@ -942,9 +942,22 @@ impl Editor {
         out.push(Content::ClipEnd);
         if gutter > 0. {
             out.push(rect(x, y, gutter - 6., h, [27, 26, 24, 255]));
-            let line_count = value.bytes().filter(|&b| b == b'\n').count() + 1;
-            for row in 0..line_count {
-                let py = y + self.top() + row as f32 * lh - self.offset[1];
+            // A wrapped logical line spans several visual rows; its number stands on the first.
+            let mut visual_row = 0;
+            let line_starts =
+                std::iter::once(0).chain(value.match_indices('\n').map(|(at, _)| at + 1));
+            for (row, line_start) in line_starts.enumerate() {
+                if let Some(wrapped) = &wrapped {
+                    while wrapped
+                        .get(visual_row)
+                        .is_some_and(|(range, _)| range.start < line_start)
+                    {
+                        visual_row += 1;
+                    }
+                } else {
+                    visual_row = row;
+                }
+                let py = y + self.top() + visual_row as f32 * lh - self.offset[1];
                 if py + lh <= y || py >= y + h {
                     continue;
                 }

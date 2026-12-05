@@ -748,3 +748,59 @@ fn code_editor_mode_renders_typed_characters_immediately_without_token_blink() {
     }
     assert!(e.fades.is_empty());
 }
+
+#[test]
+fn wrapped_code_editor_numbers_logical_lines_at_their_first_visual_row() {
+    let first = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda";
+    let mut e = Editor::new(
+        Input {
+            value: format!("{first}\nomega"),
+            multiline: true,
+            wrap: true,
+            font_size: 12.,
+            font_family: crate::text::FontFamily::Mono,
+            line_numbers: true,
+            bounds: [0., 0., 160., 400.],
+            ..Input::default()
+        },
+        vec![],
+    )
+    .unwrap();
+    e.reduced_motion(true);
+    e.model
+        .set_selection(first.len() + 2, first.len() + 2)
+        .unwrap();
+    let content = e.content(true);
+    let y_of = |wanted: &str| {
+        content.iter().find_map(|item| match item {
+            Content::Text { text, bounds } if text.text == wanted => Some(bounds[1]),
+            _ => None,
+        })
+    };
+    let omega = y_of("omega").expect("second logical line is painted");
+    assert!(
+        omega > e.line_height() * 1.5,
+        "first line must wrap: {omega}"
+    );
+    assert_eq!(
+        y_of("2"),
+        Some(omega),
+        "number 2 stands on the row of its line"
+    );
+    assert_eq!(y_of("1"), Some(0.));
+    assert!(
+        content
+            .iter()
+            .all(|item| !matches!(item, Content::Text { text, .. } if text.text == "3")),
+        "wrapped continuation rows get no number of their own"
+    );
+    let active = content.iter().find_map(|item| match item {
+        Content::Text { text, .. } if text.text == "2" => Some(text.color),
+        _ => None,
+    });
+    assert_eq!(
+        active,
+        Some([172, 166, 157, 255]),
+        "caret line number is highlighted"
+    );
+}
