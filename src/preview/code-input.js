@@ -1,10 +1,12 @@
 // The textarea owns editing, selection and IME. Its read-only mirror provides syntax
 // colours and the measured height of each logical line, including soft-wrapped rows.
-const tokens =
-  /(\/\/.*$|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\b\d+(?:\.\d+)?\b|\b(?:fn|let|for|if|else|return|match|module|function|struct|impl|true|false|continue|break|while|in|yield)\b|[\w$]+(?=\s*\())/g;
-
-const keyword =
-  /^(?:fn|let|for|if|else|return|match|module|function|struct|impl|true|false|continue|break|while|in|yield)$/;
+const keywords =
+  'fn|let|for|if|else|return|match|module|function|struct|impl|true|false|continue|break|while|in|yield';
+const tokens = new RegExp(
+  String.raw`(\/\/.*$|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\b\d+(?:\.\d+)?\b|\b(?:${keywords})\b|[\w$]+(?=\s*\())`,
+  'g',
+);
+const keyword = new RegExp(`^(?:${keywords})$`);
 
 function paint(line, source, syntax) {
   let offset = 0;
