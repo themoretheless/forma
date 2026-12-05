@@ -360,7 +360,35 @@ test('TextInput accepts code-editor properties in HTML preview and rejects inval
   );
 
   const padded = input('multiline: true; lineNumbers: true; padding: 8;').children[0];
-  assert.equal(padded.style.paddingInlineStart, 'calc(var(--gutter) + 8px)');
+  assert.equal(
+    padded.style.paddingInlineStart,
+    'calc(var(--gutter) + var(--forma-own-padding, 2px))',
+  );
+  assert.equal(padded.style['--forma-padding-ltr'], '8px');
+  assert.equal(padded.style['--forma-padding-rtl'], '8px');
+  const rtlPadded = input("multiline: true; lineNumbers: true; direction: 'rtl'; padding: 1 2 3 4;")
+    .children[0];
+  assert.equal(rtlPadded.style['--forma-padding-ltr'], '4px');
+  assert.equal(rtlPadded.style['--forma-padding-rtl'], '2px');
+  const autoPadded = input(
+    "multiline: true; lineNumbers: true; direction: 'auto'; padding: 1 2 3 4;",
+  ).children[0];
+  assert.equal(autoPadded.style['--forma-padding-ltr'], '4px');
+  assert.equal(autoPadded.style['--forma-padding-rtl'], '2px');
+
+  const incremental = input("multiline: true; lineNumbers: true; syntax: 'code';");
+  const [incrementalCode, incrementalMirror, incrementalGutter] = incremental.children;
+  incrementalCode.value = 'one\ntwo\nthree';
+  incrementalCode.fire('input');
+  const [firstRow, middleRow, lastRow] = incrementalMirror.children;
+  const [firstNumber, middleNumber, lastNumber] = incrementalGutter.children;
+  incrementalCode.value = 'one\nchanged\nthree';
+  incrementalCode.fire('input');
+  assert.equal(incrementalMirror.children[0], firstRow);
+  assert.equal(incrementalMirror.children[1], middleRow);
+  assert.equal(incrementalMirror.children[2], lastRow);
+  assert.deepEqual(middleRow.children, ['changed']);
+  assert.deepEqual(incrementalGutter.children, [firstNumber, middleNumber, lastNumber]);
 
   assert.throws(
     () => input("fontFamily: 'serif';"),

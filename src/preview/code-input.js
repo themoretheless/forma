@@ -30,14 +30,16 @@ function paint(line, source, syntax) {
 
 // The inline-start padding written on the control itself, which would override the stylesheet
 // rule that moves the text past the gutter.
-function inlineStartPadding(style) {
+function inlineStartPadding(style, direction) {
   if (style.paddingInlineStart) return style.paddingInlineStart;
-  if (style.paddingLeft) return style.paddingLeft;
+  const rtl = direction === 'rtl' || style.direction === 'rtl';
+  if (rtl ? style.paddingRight : style.paddingLeft)
+    return rtl ? style.paddingRight : style.paddingLeft;
   const sides = String(style.padding ?? '')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  return sides[sides.length === 4 ? 3 : sides.length > 1 ? 1 : 0] ?? '';
+  return sides[sides.length === 4 ? (rtl ? 1 : 3) : sides.length > 1 ? 1 : 0] ?? '';
 }
 
 export function decorateCodeInput(input) {
@@ -73,8 +75,13 @@ export function decorateCodeInput(input) {
   const numbered = input.dataset.lineNumbers === 'true';
   const syntax = input.dataset.syntax === 'code';
   gutter.hidden = !numbered;
-  const ownPadding = numbered ? inlineStartPadding(input.style) : '';
-  if (ownPadding) input.style.paddingInlineStart = `calc(var(--gutter) + ${ownPadding})`;
+  if (numbered) {
+    const ltrPadding = inlineStartPadding(input.style, 'ltr') || '2px';
+    const rtlPadding = inlineStartPadding(input.style, 'rtl') || '2px';
+    input.style.setProperty('--forma-padding-ltr', ltrPadding);
+    input.style.setProperty('--forma-padding-rtl', rtlPadding);
+    input.style.paddingInlineStart = 'calc(var(--gutter) + var(--forma-own-padding, 2px))';
+  }
   mirror.dir = input.dir;
   Object.assign(mirror.style, {
     fontFamily: input.style.fontFamily,
@@ -88,10 +95,20 @@ export function decorateCodeInput(input) {
     input.style.webkitTextFillColor = 'transparent';
   }
   box.append(input, mirror, gutter);
+  const rows = [],
+    numbers = [],
+    sources = [];
   const scroll = () => {
     mirror.scrollTop = input.scrollTop;
     mirror.scrollLeft = input.scrollLeft;
     gutter.scrollTop = input.scrollTop;
+  };
+  const measureRows = indices => {
+    if (!numbered || !input.clientWidth) return;
+    for (const index of indices) {
+      const height = rows[index].getBoundingClientRect().height;
+      numbers[index].style.height = height + 'px';
+    }
   };
   const measure = () => {
     if (!input.clientWidth) return;
@@ -110,16 +127,11 @@ export function decorateCodeInput(input) {
     gutter.style.top = input.clientTop + 'px';
     gutter.style.height = input.clientHeight + 'px';
     gutter.style.lineHeight = style.lineHeight;
-    if (numbered) {
-      const heights = Array.from(mirror.children, line => line.getBoundingClientRect().height);
-      heights.forEach((height, i) => {
-        gutter.children[i].style.height = height + 'px';
-      });
-    }
+    measureRows(rows.map((_, index) => index));
     scroll();
   };
-  const update = () => {
-    const lines = (input.value || '').split('\n');
+  const rebuild = lines => {
+    rows.length = numbers.length = sources.length = 0;
     mirror.replaceChildren();
     gutter.replaceChildren();
     if (numbered) box.style.setProperty('--gutter', String(lines.length).length + 2 + 'ch');
@@ -127,15 +139,45 @@ export function decorateCodeInput(input) {
       const row = document.createElement('div');
       paint(row, source, syntax);
       mirror.append(row);
+      rows.push(row);
+      sources.push(source);
       if (numbered) {
         const number = document.createElement('div');
         number.textContent = String(index + 1);
         gutter.append(number);
+        numbers.push(number);
       }
     }
-    measure();
   };
-  update();
+  const update = () => {
+    const lines = (input.value || '').split('\n');
+    if (rows.length !== lines.length) {
+      rebuild(lines);
+      measure();
+      return;
+    }
+    let first = 0;
+    while (first < lines.length && sources[first] === lines[first]) first++;
+    let oldLast = rows.length - 1,
+      newLast = lines.length - 1;
+    while (oldLast >= first && newLast >= first && sources[oldLast] === lines[newLast]) {
+      oldLast--;
+      newLast--;
+    }
+    const changed = [];
+    for (let index = first; index <= newLast; index++) {
+      const source = lines[index];
+      rows[index].replaceChildren();
+      paint(rows[index], source, syntax);
+      sources[index] = source;
+      changed.push(index);
+    }
+    measureRows(changed);
+    if (typeof ResizeObserver === 'undefined') measure();
+    scroll();
+  };
+  rebuild((input.value || '').split('\n'));
+  measure();
   input.addEventListener('input', update);
   input.addEventListener('scroll', scroll);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(input);

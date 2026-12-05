@@ -328,10 +328,11 @@ jobs:
           path: ${{ runner.temp }}/forma-ios-screens
           retention-days: 3
       - name: Prepare benchmark dependencies
-        if: success() || steps.ios_smoke.outcome == 'failure'
+        id: benchmark_dependencies
+        if: "${{ !cancelled() && (success() || steps.ios_smoke.outcome == 'failure') }}"
         run: npm ci && npm --prefix packages/svet ci
       - name: Measure nine workloads on idle Metal host
-        if: success() || steps.ios_smoke.outcome == 'failure'
+        if: "${{ !cancelled() && steps.benchmark_dependencies.outcome == 'success' }}"
         run: bash scripts/idle-benchmarks.sh "$RUNNER_TEMP/forma-idle"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()

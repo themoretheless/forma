@@ -1,0 +1,16 @@
+{"ime": "Enabled", "focused_index": 2}
+{"ime": "Preedit(\"k\", Some((1, 1)))", "focused_index": 2}
+{"ime": "Preedit(\"か\", Some((3, 3)))", "focused_index": 2}
+{"ime": "Preedit(\"かn\", Some((4, 4)))", "focused_index": 2}
+{"ime": "Preedit(\"かな\", Some((6, 6)))", "focused_index": 2}
+{"ime": "Preedit(\"かな\", Some((0, 6)))", "focused_index": 2}
+{"ime": "Preedit(\"カナ\", Some((0, 6)))", "focused_index": 2}
+{"ime": "Preedit(\"\", None)", "focused_index": 2}
+{"ime": "Commit(\"カナ\")", "focused_index": 2}
+{"ime": "Preedit(\"k\", Some((1, 1)))", "focused_index": 2}
+{"ime": "Preedit(\"か\", Some((3, 3)))", "focused_index": 2}
+{"ime": "Preedit(\"か\", Some((3, 3)))", "focused_index": 2}
+{"ime": "Preedit(\" \", Some((0, 1)))", "focused_index": 2}
+{"ime": "Preedit(\"\", None)", "focused_index": 2}
+{"state": {"first": "seed-A", "second": "seed-Bカナ"}, "focused_index": 2}
+{"state": {"first": "seed-A", "second": "seed-Bカナ"}, "focused_index": 1}

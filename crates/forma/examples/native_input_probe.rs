@@ -68,6 +68,22 @@ fn main() -> Result<(), String> {
             }
             Ok(())
         }
+        fn on_key_event(
+            &mut self,
+            event: &forma::native_window::NativeKeyEvent<'_>,
+        ) -> Result<bool, String> {
+            if let Some(path) = &self.trace {
+                use std::io::Write;
+                let mut file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path.with_extension("keys.jsonl"))
+                    .map_err(|e| e.to_string())?;
+                let record = serde_json::json!({"key":format!("{:?}",event.logical_key),"pressed":event.pressed,"repeat":event.repeat,"composing":event.composing,"shift":event.modifiers.shift,"control":event.modifiers.control,"alt":event.modifiers.alt,"command":event.modifiers.command,"focused_index":self.runtime.focused_index(),"at_ns":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64});
+                writeln!(file, "{record}").map_err(|e| e.to_string())?;
+            }
+            Ok(false)
+        }
         fn inspect(&self, observer: &mut dyn FnMut(&Runtime)) -> Result<(), String> {
             observer(&self.runtime);
             Ok(())

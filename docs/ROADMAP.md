@@ -24,8 +24,10 @@
 предметных проверок описаны в [разделе 48](refactor/MIGRATIONS.md#48-проверка-studio-mcp-и-нативного-хоста-2026-12-05).
 
 - [x] G-04. Обмен MCP `initialize` через stdio прошёл на [Windows Server 2022 в GitHub CI](https://github.com/themoretheless/forma/actions/runs/47439343281).
-- [ ] G-07. Завершить оконную квалификацию. Остаются системный CJK IME, включая положение списка
-  кандидатов при смене DPI, подтверждение и отмена композиции.
+- [x] G-07. Скриншот положения списка кандидатов системного CJK IME на 1× экране macOS снят
+  2026-12-06: [окно `native_input_probe` на дисплее M27P6, `scale 1.00`](refactor/evidence/2026-12-05/ime-candidate-list-1x.png).
+  Подтверждение Enter, отмена Escape и одинаковый `firstRectForCharacterRange` на 2×/1× описаны
+  в [разделе 48](refactor/MIGRATIONS.md#48-проверка-studio-mcp-и-нативного-хоста-2026-12-05).
 - [x] G-08. Сохранить девять последовательных результатов на свободном Mac с Metal
   при `vm.loadavg < 1.0` вместе с ревизией и показаниями нагрузки.
 
