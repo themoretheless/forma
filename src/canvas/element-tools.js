@@ -1240,6 +1240,12 @@ export function createElementTools({
   listen(viewport, 'pointercancel', cancel);
   listen(window, 'blur', cancel);
   listen(viewport, 'scroll', draw);
+  listen(window, 'resize', draw);
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = events.resize(draw);
+    observer.observe(viewport);
+    observer.observe(artboard);
+  }
   listen(window, 'keydown', e => {
     if (e.key === 'Escape' && drag) {
       e.preventDefault();

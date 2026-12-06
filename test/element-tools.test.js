@@ -1277,3 +1277,52 @@ test('a selected container carries interactive padding handles that write paddin
   assert.equal(nodeOf(t, 'box').props.padding, 20);
   assert.deepEqual(t.errors, []);
 });
+test('selection overlay and padding handles redraw on window resize and ResizeObserver changes', () => {
+  const previousObserver = globalThis.ResizeObserver;
+  const observed = [];
+  let trigger = null;
+  let disconnected = 0;
+  globalThis.ResizeObserver = class {
+    constructor(callback) {
+      trigger = callback;
+    }
+    observe(target) {
+      observed.push(target);
+    }
+    disconnect() {
+      disconnected += 1;
+    }
+  };
+  try {
+    const t = setup(
+      "component Test { Frame { width: 400; height: 200; Frame { key: 'box'; x: 20; y: 20; width: 200; height: 120; padding: 12; Button { key: 'a'; width: 40; height: 20; } } } }",
+    );
+    assert.deepEqual(observed, [t.viewport, t.artboard]);
+    let artboardLeft = 0;
+    t.artboard.getBoundingClientRect = () => ({
+      left: artboardLeft,
+      top: 0,
+      width: 800,
+      height: 400,
+    });
+    t.treeSelect(nodeOf(t, 'box').start);
+    const leftPad = () => handleLayer(t).children.find(c => c.dataset?.pad === 'left');
+    assert.deepEqual(boxesOf(t), [['40px', '40px', '400px', '240px']]);
+    assert.equal(leftPad().style.left, '64px');
+
+    artboardLeft = 160;
+    window.emit('resize');
+    assert.deepEqual(boxesOf(t), [['200px', '40px', '400px', '240px']]);
+    assert.equal(leftPad().style.left, '224px');
+
+    artboardLeft = 240;
+    trigger([]);
+    assert.deepEqual(boxesOf(t), [['280px', '40px', '400px', '240px']]);
+    assert.equal(leftPad().style.left, '304px');
+
+    t.tools.destroy();
+    assert.equal(disconnected, 1);
+  } finally {
+    globalThis.ResizeObserver = previousObserver;
+  }
+});

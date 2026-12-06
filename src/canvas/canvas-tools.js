@@ -271,12 +271,16 @@ export function createCanvasTools({
     if (autoFit) fit();
     else draw();
   }
-  events
-    .resize(() => {
-      if (autoFit) fit();
-      else draw();
-    })
-    .observe(viewport);
+  const onResize = () => {
+    if (autoFit) fit();
+    else draw();
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = events.resize(onResize);
+    observer.observe(viewport);
+    observer.observe(artboard);
+  }
+  listen(window, 'resize', onResize);
   listen(viewport, 'scroll', draw);
   update();
   return {

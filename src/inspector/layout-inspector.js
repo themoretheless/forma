@@ -348,7 +348,15 @@ export function createLayoutInspector({
       draw();
     }
   });
-  scope.resize(draw).observe(viewport);
+  const onResize = () => {
+    if (!drag) draw();
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = scope.resize(onResize);
+    observer.observe(viewport);
+    observer.observe(artboard);
+  }
+  listen(window, 'resize', onResize);
   return {
     update() {
       if (!drag) render();
