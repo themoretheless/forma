@@ -43,13 +43,5 @@ function fileRow(path, selected, root) {
 
 /** The markup of the tree rows for `paths`, with `selected` marked active. */
 export function fileTreeHtml(paths, selected) {
-  const { folders, rootFiles } = groupTreePaths(paths);
-  return (
-    folders
-      .map(
-        ([folder, items]) =>
-          `<div class="folder">⌄ &nbsp; ${escapeHtml(folder)}</div>${items.map(path => fileRow(path, selected, false)).join('')}`,
-      )
-      .join('') + rootFiles.map(path => fileRow(path, selected, true)).join('')
-  );
+  return paths.map(path => fileRow(path, selected, true)).join('');
 }

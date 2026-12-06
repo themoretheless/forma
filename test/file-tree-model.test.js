@@ -57,10 +57,8 @@ test('rows mark the selected file, the kind of file and escape names', () => {
   const html = fileTreeHtml(['ui/Search.ui', 'src/main.rs', 'Cargo.toml'], 'src/main.rs');
   assert.equal(
     html,
-    '<div class="folder">⌄ &nbsp; ui</div>' +
-      '<button class="file " draggable="true" data-path="ui/Search.ui"><span class="ui">◇</span>Search.ui</button>' +
-      '<div class="folder">⌄ &nbsp; src</div>' +
-      '<button class="file active" draggable="true" data-path="src/main.rs"><span class="rust">R</span>main.rs</button>' +
+    '<button class="file root-file " draggable="true" data-path="ui/Search.ui"><span class="ui">◇</span>Search.ui</button>' +
+      '<button class="file root-file active" draggable="true" data-path="src/main.rs"><span class="rust">R</span>main.rs</button>' +
       '<button class="file root-file " draggable="true" data-path="Cargo.toml"><span class="rust">⚙</span>Cargo.toml</button>',
   );
   const hostile = fileTreeHtml(['<img src=x onerror=1>/"a".ui'], null);
