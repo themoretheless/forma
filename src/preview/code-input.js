@@ -106,13 +106,13 @@ export function decorateCodeInput(input) {
   const measureRows = indices => {
     if (!numbered || !input.clientWidth) return;
     for (const index of indices) {
-      const height = rows[index].getBoundingClientRect().height;
-      numbers[index].style.height = height + 'px';
+      numbers[index].style.height = getComputedStyle(rows[index]).height;
     }
   };
   const measure = () => {
     if (!input.clientWidth) return;
     const style = getComputedStyle(input);
+    mirror.dir = gutter.dir = style.direction;
     Object.assign(mirror.style, {
       width: input.clientWidth + 'px',
       height: input.clientHeight + 'px',
@@ -172,8 +172,12 @@ export function decorateCodeInput(input) {
       sources[index] = source;
       changed.push(index);
     }
-    measureRows(changed);
-    if (typeof ResizeObserver === 'undefined') measure();
+    if (
+      typeof ResizeObserver === 'undefined' ||
+      (input.clientWidth && getComputedStyle(input).direction !== mirror.dir)
+    )
+      measure();
+    else measureRows(changed);
     scroll();
   };
   rebuild((input.value || '').split('\n'));

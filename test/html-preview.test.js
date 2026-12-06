@@ -40,6 +40,9 @@ class FakeElement {
     const event = { type, target: this, stopPropagation() {}, preventDefault() {}, ...detail };
     for (const listener of this.listeners[type] ?? []) listener(event);
   }
+  getBoundingClientRect() {
+    return { height: 39.25 };
+  }
   contains() {
     return false;
   }
@@ -396,6 +399,68 @@ test('TextInput accepts code-editor properties in HTML preview and rejects inval
   );
   assert.throws(() => input("syntax: 'xml';"), /TextInput\.syntax ожидает 'none' или 'code'/);
   assert.throws(() => input('lineNumbers: 1;'), /TextInput\.lineNumbers ожидает true или false/);
+});
+
+test('code editor remeasures direction changes and uses unscaled row heights', t => {
+  const previousStyle = globalThis.getComputedStyle;
+  const previousObserver = globalThis.ResizeObserver;
+  let observer;
+  globalThis.ResizeObserver = class {
+    constructor(callback) {
+      observer = callback;
+    }
+    observe() {}
+  };
+  t.after(() => {
+    globalThis.getComputedStyle = previousStyle;
+    globalThis.ResizeObserver = previousObserver;
+  });
+  const box = render(
+    t,
+    "component Demo { Frame { TextInput { multiline: true; lineNumbers: true; direction: 'auto'; } } }",
+  ).children[0];
+  const [input, mirror, gutter] = box.children;
+  input.clientWidth = 300;
+  input.clientHeight = 180;
+  input.clientTop = input.clientLeft = 1;
+  let direction = 'ltr';
+  let rowReads = 0;
+  globalThis.getComputedStyle = element => {
+    if (element === input)
+      return { direction, padding: direction === 'rtl' ? '1px 30px 3px 4px' : '1px 2px 3px 30px' };
+    rowReads++;
+    return { height: direction === 'rtl' ? '39.25px' : '19.625px' };
+  };
+  input.value = 'one\ntwo';
+  input.fire('input');
+  assert.equal(gutter.dir, 'ltr');
+  assert.equal(gutter.children[0].style.height, '19.625px');
+  const rows = [...mirror.children];
+  direction = 'rtl';
+  input.value = 'אבג\ntwo';
+  input.fire('input');
+  assert.equal(mirror.dir, 'rtl');
+  assert.equal(gutter.dir, 'rtl');
+  assert.equal(mirror.style.padding, '1px 30px 3px 4px');
+  assert.deepEqual(mirror.children, rows);
+  assert.deepEqual(
+    gutter.children.map(row => row.style.height),
+    ['39.25px', '39.25px'],
+  );
+  rowReads = 0;
+  input.value = 'אבג\nchanged';
+  input.fire('input');
+  assert.equal(rowReads, 1);
+  direction = 'ltr';
+  observer();
+  assert.equal(gutter.dir, 'ltr');
+  assert.equal(mirror.style.padding, '1px 2px 3px 30px');
+  globalThis.ResizeObserver = undefined;
+  input.clientWidth = 240;
+  rowReads = 0;
+  input.fire('input');
+  assert.equal(mirror.style.width, '240px');
+  assert.equal(rowReads, 2);
 });
 
 test('a slider is a range input on the scale its properties give', t => {
