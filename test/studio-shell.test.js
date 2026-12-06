@@ -163,7 +163,7 @@ test('chrome glyphs the shell font lacks map to renderable icons and keep their 
   assert.equal(
     shellControl({ kind: 'leading', text: '2', width: 60, height: 28, tone: 'danger' }).props.color
       .expr,
-    '#FFAEA1',
+    '#F85B4D',
   );
   assert.equal(
     shellControl({ kind: 'leading', text: '0', width: 60, height: 28 }).props.color,
