@@ -1,0 +1,31 @@
+// Open screen tabs and side-by-side split orientation control.
+component StudioPreviewTabs {
+    Row {
+        width: content;
+        height: content;
+        gap: 4;
+        padding: 4 8;
+        background: state.theme.surface;
+        for tab in state.tabs key tab.id {
+            TabButton {
+                width: tab.width;
+                height: 28;
+                fontSize: 12;
+                text: tab.label;
+                selected: tab.selected;
+                clicked -> actions.selectTab(tab.id);
+            }
+        }
+        if state.hasSplit {
+            SegmentButton {
+                key: 'splitDir';
+                width: state.splitDirWidth;
+                height: 28;
+                fontSize: 12;
+                text: state.splitDirText;
+                selected: state.vertical;
+                clicked -> actions.toggleSplitDir();
+            }
+        }
+    }
+}

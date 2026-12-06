@@ -15,7 +15,7 @@ import { createKeyedPool } from '../shared/keyed-pool.js';
 const library = materializeTheme(controlsLibrary, 'dark');
 // Surfaces that draw themselves: the design canvas, the code editor, pickers and native inspection.
 const foreign =
-  '#preview,.cm-editor,.color-picker,#native-inspection,.element-selection-overlay,.layout-overlay,.project-switcher-wrap,.tree-header-actions,.tree-search-bar,.tree-context-menu,.tree-inline-row';
+  '#preview,#preview-split,.preview-tabs,.preview-group-secondary,.preview-split-divider,.cm-editor,.color-picker,#native-inspection,.element-selection-overlay,.layout-overlay,.project-switcher-wrap,.tree-header-actions,.tree-search-bar,.tree-context-menu,.tree-inline-row';
 // Milliseconds of shell painting per animation frame.
 const frameBudget = 24;
 const selector =

@@ -96,6 +96,16 @@ const regionState = {
   },
   'ui/LayersHeader.ui': { width: 252, query: '', hasStatus: false, status: '' },
   'ui/LayersActions.ui': { width: 252, canExtract: true, hasTemplate: true },
+  'ui/PreviewTabs.ui': {
+    tabs: [
+      { id: 0, label: 'До.ui', selected: true, width: fit('До.ui', 12, 12) },
+      { id: 1, label: 'После.ui', selected: false, width: fit('После.ui', 12, 12) },
+    ],
+    hasSplit: true,
+    vertical: false,
+    splitDirText: 'Вертикально',
+    splitDirWidth: fit('Вертикально', 12, 12),
+  },
 };
 function load(compiled) {
   const runtime = new Runtime();

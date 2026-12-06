@@ -108,6 +108,17 @@
     "readOnly": false
   },
   {
+    "name": "preview_split",
+    "domain": "design",
+    "description": "Open a component in the second split preview pane (or pass path: null to close split)",
+    "schema": {
+      "path": { "type": "string", "nullable": true },
+      "direction": { "type": "enum", "values": ["horizontal", "vertical"], "optional": true },
+      "scenario": { "type": "string", "nullable": true, "optional": true }
+    },
+    "readOnly": false
+  },
+  {
     "name": "preview_renderer",
     "domain": "design",
     "description": "Select HTML compatibility preview or native-shared Rust/WASM vector primitives",

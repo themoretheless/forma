@@ -156,6 +156,11 @@ SwitchThumb: ERROR A control requires a Rectangle root
 TabButton: loads, 1 control(s)
   selected: true -> loads, 1 control(s)
   selected: false -> loads, 1 control(s)
+TabSplitter: ERROR A control requires a Rectangle root
+  split: true -> ERROR A control requires a Rectangle root
+  split: false -> ERROR A control requires a Rectangle root
+  vertical: true -> ERROR A control requires a Rectangle root
+  vertical: false -> ERROR A control requires a Rectangle root
 TableCells: ERROR A control requires a Rectangle root
 TableHeader: loads, 1 control(s)
   disabled: true -> loads, 1 control(s)

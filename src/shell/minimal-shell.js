@@ -656,7 +656,8 @@ export function mountMinimalShell(
       hints.append(regions.hints.element);
       palette.append(regions.palette.element);
       $('#canvas').before(topbar);
-      $('.preview-pane').append(corner, hints);
+      ($('.preview-group-primary') ?? $('.preview-pane')).append(corner);
+      $('.preview-pane').append(hints);
       body.classList.add('forma-chrome');
       if (inspector) {
         const aside = $('.inspector');

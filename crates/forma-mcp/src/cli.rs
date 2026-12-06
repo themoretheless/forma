@@ -1163,11 +1163,11 @@ fn root_help_text() -> String {
            forma-cli [global-options] <command> [command-options]\n\n\
          Built-in commands:\n  \
            opencli               Print, write (--output), or verify (--check) OpenCLI 0.1 spec\n  \
-           list                  List all 57 Studio & Runtime commands\n  \
+           list                  List all 58 Studio & Runtime commands\n  \
            search                Search tools & schemas (Code Mode discovery)\n  \
            execute               Execute a Code Mode multi-step pipeline (--json / stdin)\n  \
-           mcp                   Start MCP stdio server (--code-mode default, --legacy-tools for all 57)\n  \
-           <tool>                Run any of the 57 Studio/Runtime tools directly (snake_case or kebab-case)\n\n\
+           mcp                   Start MCP stdio server (--code-mode default, --legacy-tools for all 58)\n  \
+           <tool>                Run any of the 58 Studio/Runtime tools directly (snake_case or kebab-case)\n\n\
          Global options:\n  \
            --bridge <path>       Path to .forma/bridge.json\n  \
            --source <path>       Initial .ui scene file for embedded Runtime\n  \

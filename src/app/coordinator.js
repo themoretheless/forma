@@ -88,12 +88,23 @@ export function createStudioCoordinator({ $, appState, ports, documentObj = docu
   function open(path) {
     appState.active = path;
     appState.selectedTreeItem = path;
+    if (
+      typeof path === 'string' &&
+      path.endsWith('.ui') &&
+      !path.endsWith('.design.ui') &&
+      Array.isArray(appState.openTabs) &&
+      !appState.openTabs.includes(path) &&
+      !appState.splitTabs?.includes(path)
+    ) {
+      appState.openTabs.push(path);
+    }
     appState.persistView();
     ports.editor().syncOpenDocument(path);
     const tree = ports.tree();
     tree.tree();
     tree.refreshControlTree();
     tree.refreshStatesPanel();
+    ports.preview()?.renderTabs?.();
   }
 
   function commitSource(spec) {

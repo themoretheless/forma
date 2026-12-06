@@ -48,6 +48,36 @@ export function attachStudioBridges({
     set scenario(v) {
       appState.scenario = v;
     },
+    get openTabs() {
+      return appState.openTabs;
+    },
+    set openTabs(v) {
+      appState.openTabs = v;
+    },
+    get splitTabs() {
+      return appState.splitTabs;
+    },
+    set splitTabs(v) {
+      appState.splitTabs = v;
+    },
+    get splitEntry() {
+      return appState.splitEntry;
+    },
+    set splitEntry(v) {
+      appState.splitEntry = v;
+    },
+    get splitDirection() {
+      return appState.splitDirection;
+    },
+    set splitDirection(v) {
+      appState.splitDirection = v;
+    },
+    get splitScenario() {
+      return appState.splitScenario;
+    },
+    set splitScenario(v) {
+      appState.splitScenario = v;
+    },
     get selected() {
       return appState.selected;
     },
@@ -116,8 +146,11 @@ export function attachStudioBridges({
     },
     open: coordinator.open,
     persist: workspace.persist,
+    persistView: () => appState.persistView(),
     compile: preview.compile,
     render: preview.render,
+    renderTabs: preview.renderTabs,
+    renderSplit: preview.renderSplit,
     output: output.output,
     select: coordinator.select,
     commitSource: coordinator.commitSource,

@@ -63,13 +63,35 @@ export function createStudioState({
   const storedMode = readStorage('sessionStorage', storageKey('forma-canvas-mode'), host);
   const storedRenderer = readStorage('localStorage', storageKey('forma-renderer'), host);
 
+  const isUiEntryFile = p =>
+    typeof p === 'string' && p.endsWith('.ui') && !p.endsWith('.design.ui');
   let active = Object.keys(files)[0];
-  let entry = Object.keys(files).find(p => p.endsWith('.ui') && !p.endsWith('.design.ui'));
+  let entry = Object.keys(files).find(isUiEntryFile);
+  let openTabs = [];
+  let splitTabs = [];
+  let splitEntry = null;
+  let splitDirection = 'horizontal';
+  let splitScenario = null;
   try {
     const view = JSON.parse(readStorage('localStorage', storageKey('forma-view'), host));
     if (view?.entry in files) entry = view.entry;
     if (view?.active in files) active = view.active;
+    if (Array.isArray(view?.openTabs))
+      openTabs = view.openTabs.filter(p => p in files && isUiEntryFile(p));
+    if (Array.isArray(view?.splitTabs))
+      splitTabs = view.splitTabs.filter(p => p in files && isUiEntryFile(p));
+    if (
+      typeof view?.splitEntry === 'string' &&
+      view.splitEntry in files &&
+      isUiEntryFile(view.splitEntry)
+    )
+      splitEntry = view.splitEntry;
+    if (view?.splitDirection === 'vertical') splitDirection = 'vertical';
+    if (typeof view?.splitScenario === 'string') splitScenario = view.splitScenario;
   } catch {}
+  if (entry && isUiEntryFile(entry) && !openTabs.includes(entry)) openTabs.unshift(entry);
+  if (splitEntry && !splitTabs.includes(splitEntry)) splitTabs.push(splitEntry);
+  if (!splitEntry && splitTabs.length) splitEntry = splitTabs[0];
 
   return {
     isStudioControls,
@@ -82,6 +104,11 @@ export function createStudioState({
     files,
     active,
     entry,
+    openTabs,
+    splitTabs,
+    splitEntry,
+    splitDirection,
+    splitScenario,
     scenario: 0,
     state: {},
     compiled: null,
@@ -114,7 +141,16 @@ export function createStudioState({
       writeStorage(
         'localStorage',
         storageKey('forma-view'),
-        JSON.stringify({ active: this.active, entry: this.entry }),
+        JSON.stringify({
+          active: this.active,
+          entry: this.entry,
+          openTabs: this.openTabs,
+          splitTabs: this.splitTabs,
+          splitEntry: this.splitEntry,
+          splitDirection: this.splitDirection,
+          splitScenario: this.splitScenario,
+        }),
+        host,
       );
     },
     liveSource(path, readOpenCode) {

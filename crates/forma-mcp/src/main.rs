@@ -150,7 +150,7 @@ fn main() -> ExitCode {
                    forma-mcp --opencli [--output <path> | --check <path>]\n  \
                    forma-mcp cli <subcommand> [options]\n\n\
                  Environment:\n  \
-                   FORMA_MCP_MODE=code|tools   Default is 'code' (search + execute); 'tools' lists all 57 tools\n  \
+                   FORMA_MCP_MODE=code|tools   Default is 'code' (search + execute); 'tools' lists all 58 tools\n  \
                    FORMA_MCP_BRIDGE=<path>     Override .forma/bridge.json path",
                 env!("CARGO_PKG_VERSION"),
                 opencli::OPENCLI_VERSION

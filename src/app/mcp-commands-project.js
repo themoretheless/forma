@@ -50,6 +50,10 @@ export function createProjectCommands(studio, helpers) {
       studio.files = next;
       studio.active = Object.keys(next)[0];
       studio.entry = Object.keys(next).find(p => p.endsWith('.ui') && !p.endsWith('.design.ui'));
+      studio.openTabs = studio.entry ? [studio.entry] : [];
+      studio.splitTabs = [];
+      studio.splitEntry = null;
+      studio.splitScenario = null;
       studio.scenario = 0;
       applyFiles();
       return snapshot();

@@ -17,7 +17,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 test('the shared protocol table, MCP server, and IDE bridge name the exact same commands', () => {
   const ide = createIdeCommands({});
   const commands = ide.commandNames();
-  assert.ok(MCP_TOOL_NAMES.length >= 45, 'expected the full MCP tool catalog');
+  assert.ok(MCP_TOOL_NAMES.length >= 46, 'expected the full MCP tool catalog');
   assert.equal(new Set(MCP_TOOL_NAMES).size, MCP_TOOL_NAMES.length, 'a tool is registered twice');
   assert.deepEqual(
     MCP_TOOL_NAMES.filter(name => !commands.includes(name)),

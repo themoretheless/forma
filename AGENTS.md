@@ -30,7 +30,7 @@ When creating, editing, or debugging `.ui` components, design states, or applica
 
 ## Tooling Quick Reference
 
-- **MCP Server (`forma`)**: Runs in **Code Mode** by default (`search` + `execute` over 57 Studio IDE + embedded Runtime tools and 3 resources: `forma://language`, `forma://ui/source`, `forma://ui/status`).
+- **MCP Server (`forma`)**: Runs in **Code Mode** by default (`search` + `execute` over 58 Studio IDE + embedded Runtime tools and 3 resources: `forma://language`, `forma://ui/source`, `forma://ui/status`).
   - Discover schemas first: `search({ "domain": "design" })` or `search({ "names": ["ide_status", "component_insert", "component_property"] })`.
   - Execute multi-step pipelines with `$var` bindings: `execute({ "steps": [...] })`.
 - **CLI Fallback (`forma-cli`)**: If the `forma` MCP tool is not yet loaded in the current session, invoke `/Users/themoretheless/Documents/Sources/forma/target/release/forma-cli <subcommand>` (e.g., `forma-cli ide-status`, `forma-cli search --domain design`, `forma-cli execute --json '...'`).

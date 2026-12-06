@@ -1171,9 +1171,9 @@ mod tests {
     #[test]
     fn search_filters_by_query_domain_target_readonly_names_and_schema_flag() {
         let all = search_tools(Some(&json!({ "limit": 100 }))).unwrap();
-        assert_eq!(all["totalCatalog"], 57);
-        assert_eq!(all["totalMatches"], 57);
-        assert_eq!(all["returned"], 57);
+        assert_eq!(all["totalCatalog"], 58);
+        assert_eq!(all["totalMatches"], 58);
+        assert_eq!(all["returned"], 58);
 
         let design_read = search_tools(Some(&json!({
             "domain": "design",

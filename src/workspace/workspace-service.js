@@ -67,6 +67,10 @@ export function createWorkspaceService({
     }
     appState.active = Object.keys(data)[0];
     appState.entry = Object.keys(data).find(p => p.endsWith('.ui') && !p.endsWith('.design.ui'));
+    appState.openTabs = appState.entry ? [appState.entry] : [];
+    appState.splitTabs = [];
+    appState.splitEntry = null;
+    appState.splitScenario = null;
     appState.scenario = 0;
     onOpenFile(appState.active);
     persist();

@@ -22,6 +22,7 @@ import { createCanvasService } from './canvas/canvas-service.js';
 import { createPreviewService } from './preview/preview-service.js';
 import { mountStudioShell } from './shell/studio-shell.js';
 import { mountMinimalShell } from './shell/minimal-shell.js';
+import { createShellRegion } from './shell/forma-shell.js';
 import { createStudioState } from './app/state.js';
 import { createCommandRegistry, registerStudioCommands } from './app/commands.js';
 import { renderStudioDom } from './app/dom-template.js';
@@ -162,6 +163,8 @@ preview = createPreviewService({
   studioEvents,
   hot: import.meta.hot,
   writeStorage,
+  createShellRegion,
+  onOpenFile: coordinator.open,
   onSelectNode: coordinator.select,
   onRenderInspector: inspector.renderInspector,
   onRefreshControlTree: tree.refreshControlTree,

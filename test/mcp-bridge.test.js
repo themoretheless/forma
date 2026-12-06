@@ -466,7 +466,7 @@ test('forma-mcp binary works end-to-end over stdio with the official MCP SDK and
       command: 'ide_status',
     });
 
-    // Legacy tools mode exposes all 57 tools directly when FORMA_MCP_MODE=tools.
+    // Legacy tools mode exposes all 58 tools directly when FORMA_MCP_MODE=tools.
     const legacyClient = new Client({ name: 'forma-sdk-legacy-test', version: '1.0.0' });
     try {
       await legacyClient.connect(

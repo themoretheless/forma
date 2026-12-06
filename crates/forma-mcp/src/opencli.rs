@@ -46,7 +46,7 @@ pub fn opencli_document() -> Value {
         "info": {
             "title": "Forma CLI",
             "summary": "Unified OpenCLI and MCP command-line interface for Forma Studio and embedded Forma Runtime",
-            "description": "Exposes all 57 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
+            "description": "Exposes all 58 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
             "version": env!("CARGO_PKG_VERSION"),
             "license": {
                 "name": "MIT OR Apache-2.0",
@@ -334,7 +334,7 @@ fn built_in_commands() -> Vec<Value> {
                 option_value(
                     "--legacy-tools",
                     vec!["--all-tools".into()],
-                    "Expose all 57 individual Studio and Runtime tools directly on tools/list",
+                    "Expose all 58 individual Studio and Runtime tools directly on tools/list",
                     false,
                     false,
                     None,

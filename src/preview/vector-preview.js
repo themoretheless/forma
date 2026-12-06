@@ -153,6 +153,34 @@ export function createVectorPreview(
     paintedHeight = 0,
     paintedScale = 0,
     paintedGpu = null;
+  let lastZoom = 1,
+    zoomObserver = null,
+    zoomParent = null,
+    zoomRaf = 0;
+  function readHostZoom(el) {
+    return Math.max(1, Number(el?.style?.zoom) || 1);
+  }
+  function scheduleZoomPaint() {
+    cancelAnimationFrame(zoomRaf);
+    zoomRaf = requestAnimationFrame(() => {
+      zoomRaf = 0;
+      if (!destroyed && button) paint();
+    });
+  }
+  function ensureZoomObserver(parent) {
+    if (!parent || zoomParent === parent || typeof MutationObserver !== 'function') return;
+    zoomObserver?.disconnect();
+    zoomParent = parent;
+    lastZoom = readHostZoom(zoomParent);
+    zoomObserver = new MutationObserver(() => {
+      const nextZoom = readHostZoom(zoomParent);
+      if (Math.abs(nextZoom - lastZoom) <= 0.01) return;
+      lastZoom = nextZoom;
+      scheduleZoomPaint();
+    });
+    zoomObserver.observe(zoomParent, { attributes: true, attributeFilter: ['style'] });
+    if (lastZoom > 1 && !destroyed && button) paint();
+  }
   function gpuFallback(error) {
     if (destroyed) return;
     gpuFailure = String(error.message ?? error);
@@ -1060,6 +1088,7 @@ export function createVectorPreview(
         if (modeChanged) paint();
         else paint(image);
         if (host.parentElement !== container) container.replaceChildren(host);
+        ensureZoomObserver(container);
         updateCursor();
         updateSelection();
         syncTextInput();
@@ -1215,6 +1244,11 @@ export function createVectorPreview(
       scope.dispose();
       cancelAnimationFrame(frame);
       frame = null;
+      cancelAnimationFrame(zoomRaf);
+      zoomRaf = 0;
+      zoomObserver?.disconnect();
+      zoomObserver = null;
+      zoomParent = null;
       releasePointer();
       host.remove();
       // Callers can retain the preview API after closing it; release canvas

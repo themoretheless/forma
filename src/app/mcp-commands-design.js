@@ -83,6 +83,43 @@ export function createDesignCommands(studio, helpers) {
       studio.compile(true);
       return snapshot();
     },
+    preview_split(args) {
+      if (args.path === null || args.path === undefined) {
+        studio.splitTabs = [];
+        studio.splitEntry = null;
+        studio.splitScenario = null;
+        studio.persistView?.();
+        studio.renderTabs?.();
+        studio.renderSplit?.();
+        return snapshot();
+      }
+      requireFile(args.path);
+      if (Array.isArray(studio.splitTabs) && !studio.splitTabs.includes(args.path)) {
+        studio.splitTabs.push(args.path);
+      }
+      if (
+        Array.isArray(studio.openTabs) &&
+        studio.openTabs.length > 1 &&
+        studio.openTabs.includes(args.path)
+      ) {
+        studio.openTabs = studio.openTabs.filter(t => t !== args.path);
+        if (studio.entry === args.path) {
+          studio.entry = studio.openTabs[0];
+          studio.scenario = 0;
+          studio.compile(true);
+        }
+      }
+      if (studio.splitEntry !== args.path) studio.splitScenario = null;
+      studio.splitEntry = args.path;
+      if (args.direction === 'horizontal' || args.direction === 'vertical') {
+        studio.splitDirection = args.direction;
+      }
+      if ('scenario' in args) studio.splitScenario = args.scenario ?? null;
+      studio.persistView?.();
+      studio.renderTabs?.();
+      studio.renderSplit?.();
+      return snapshot();
+    },
     preview_scenario(args) {
       const { compiled } = studio;
       if (args.name === null) {

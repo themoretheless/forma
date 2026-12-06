@@ -1,0 +1,54 @@
+// Tab strip with side-by-side split and horizontal/vertical orientation toggle.
+component TabSplitter {
+    width: 520;
+    height: 36;
+    primaryLabel: 'До';
+    secondaryLabel: 'После';
+    split: true;
+    vertical: false;
+
+    Stack {
+        width: *;
+        height: *;
+        Surface {
+            width: *;
+            height: *;
+            radius: 8;
+            revealWidth: 0;
+            background: state.theme.surface;
+            borderColor: state.theme.border;
+        }
+        Row {
+            width: *;
+            height: *;
+            padding: 2 6;
+            gap: 4;
+            TabButton {
+                width: 140;
+                height: 30;
+                fontSize: 12;
+                text: props.primaryLabel;
+                selected: true;
+            }
+            TabButton {
+                width: 140;
+                height: 30;
+                fontSize: 12;
+                text: props.secondaryLabel;
+                selected: false;
+            }
+            if props.split {
+                SegmentButton {
+                    width: 140;
+                    height: 28;
+                    fontSize: 12;
+                    text: match props.vertical {
+                        true => '⬌ Горизонтально';
+                        _ => '⬍ Вертикально';
+                    };
+                    selected: props.vertical;
+                }
+            }
+        }
+    }
+}

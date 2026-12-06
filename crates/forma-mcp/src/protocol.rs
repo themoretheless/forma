@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn registry_exposes_the_full_catalog() {
-        assert!(tools().len() >= 45);
+        assert!(tools().len() >= 46);
         let definitions = tool_definitions();
         let file_read = definitions
             .iter()
@@ -413,21 +413,21 @@ mod tests {
     #[test]
     fn unified_catalog_combines_studio_and_runtime_tools_without_overlap() {
         let all = all_tool_definitions();
-        assert_eq!(all.len(), 57);
+        assert_eq!(all.len(), 58);
         let names: std::collections::BTreeSet<&str> = all
             .iter()
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names.len(), 57);
+        assert_eq!(names.len(), 58);
     }
 
     #[test]
-    fn catalog_entries_cover_all_57_tools_with_targets_and_domains() {
+    fn catalog_entries_cover_all_58_tools_with_targets_and_domains() {
         let entries = all_catalog_entries();
-        assert_eq!(entries.len(), 57);
+        assert_eq!(entries.len(), 58);
         let studio_count = entries.iter().filter(|e| e.target == "studio").count();
         let embedded_count = entries.iter().filter(|e| e.target == "embedded").count();
-        assert_eq!(studio_count, 45);
+        assert_eq!(studio_count, 46);
         assert_eq!(embedded_count, 12);
         for entry in entries {
             assert!(

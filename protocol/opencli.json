@@ -3,7 +3,7 @@
   "info": {
     "title": "Forma CLI",
     "summary": "Unified OpenCLI and MCP command-line interface for Forma Studio and embedded Forma Runtime",
-    "description": "Exposes all 57 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
+    "description": "Exposes all 58 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
     "version": "0.1.0",
     "license": {
       "name": "MIT OR Apache-2.0",
@@ -433,7 +433,7 @@
           "aliases": [
             "--all-tools"
           ],
-          "description": "Expose all 57 individual Studio and Runtime tools directly on tools/list"
+          "description": "Expose all 58 individual Studio and Runtime tools directly on tools/list"
         }
       ],
       "metadata": [
@@ -1169,6 +1169,94 @@
                 "maximum": 1
               },
               "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "preview_split",
+      "aliases": [
+        "preview-split"
+      ],
+      "description": "Open a component in the second split preview pane (or pass path: null to close split)",
+      "options": [
+        {
+          "name": "--direction",
+          "description": "direction (enum)",
+          "arguments": [
+            {
+              "name": "direction",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "horizontal",
+                "vertical"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--path",
+          "description": "path (string | null)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string | null"
+            }
+          ]
+        },
+        {
+          "name": "--scenario",
+          "description": "scenario (string | null)",
+          "arguments": [
+            {
+              "name": "scenario",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string | null"
             }
           ]
         },
