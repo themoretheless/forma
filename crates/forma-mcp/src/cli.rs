@@ -1237,7 +1237,7 @@ mod tests {
         assert_eq!(code, EXIT_OK, "stderr: {err}");
         let doc: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(doc["opencli"], "0.1");
-        assert_eq!(doc["commands"].as_array().unwrap().len(), 62);
+        assert_eq!(doc["commands"].as_array().unwrap().len(), 63);
 
         let (code, out, err) = exec_cli(&["list", "--target", "embedded", "--compact"], "");
         assert_eq!(code, EXIT_OK, "stderr: {err}");

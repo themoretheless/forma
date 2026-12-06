@@ -578,7 +578,7 @@ fn forma_cli_and_opencli_work_end_to_end() {
     assert!(mcp_opencli.status.success());
     let spec: Value = serde_json::from_slice(&mcp_opencli.stdout).unwrap();
     assert_eq!(spec["opencli"], "0.1");
-    assert_eq!(spec["commands"].as_array().unwrap().len(), 62);
+    assert_eq!(spec["commands"].as_array().unwrap().len(), 63);
 
     let ui_status = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
         .args(["ui-status", "--compact"])

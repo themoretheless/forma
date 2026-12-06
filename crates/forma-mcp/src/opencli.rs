@@ -515,7 +515,7 @@ mod tests {
     }
 
     #[test]
-    fn opencli_document_contains_schema_and_all_62_unique_commands() {
+    fn opencli_document_contains_schema_and_all_63_unique_commands() {
         let doc = opencli_document();
         assert_eq!(doc["opencli"], "0.1");
         assert!(doc["info"]["title"].is_string());
@@ -525,7 +525,7 @@ mod tests {
         assert!(doc["examples"].is_array());
 
         let commands = doc["commands"].as_array().unwrap();
-        assert_eq!(commands.len(), 62);
+        assert_eq!(commands.len(), 63);
 
         let mut seen = BTreeSet::new();
         for cmd in commands {
