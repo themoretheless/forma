@@ -92,6 +92,8 @@
 | RUSTSEC-2026-0194, -0195 | quick-xml `0.39.4 -> 0.41.0` | `wayland-scanner 0.31.11` | исправлено (`cargo update -p wayland-scanner --precise 0.31.11`), убрано из `deny.toml` |
 | RUSTSEC-2026-0192 | `ttf-parser` -> `skrifa 0.44.0` | прямой `forma` + транзитивный `winit/wayland-csd-adwaita` (`ab_glyph`) | исправлено (`crates/forma/src/text/face.rs` на `skrifa` + feature `winit/wayland-csd-adwaita-notitle`), убрано из `deny.toml` |
 | RUSTSEC-2026-0370, -0371, -0372 | `zvariant`, `zbus_names`, `zvariant_derive` | `accesskit_winit 0.34.2 -> accesskit_unix 0.24.1 -> atspi 0.29.0 -> zbus 5.19.0` (Linux) | информационная консолидация в `zbus 6.0` (`zbus#2043`); отслеживается до перехода `accesskit_unix`/`atspi` на `zbus 6` |
+| RUSTSEC-2026-0649, -0650, -0659 | `serde_json 1.0.151 -> 1.0.157` | прямая зависимость `forma`, `forma-build`, `forma-mcp` | исправлено (`cargo update`): разбор `Value` из чужого JSON мог переполнить стек, `RawValue` из `Map` пропускал проверку, ключ `bool` давал сообщение не в UTF-8 |
+| `yanked` (`serde`) | `serde`, `serde_core`, `serde_derive` `1.0.229 -> 1.0.230` | прямая зависимость тех же крейтов | исправлено (`cargo update`), `cargo deny check` зелёный |
 | `yanked` (`pin-project-lite`) | `pin-project-lite 0.2.17 -> 0.2.19` | `async-broadcast -> zbus 5.19.0` | исправлено (`cargo update -p pin-project-lite`), `cargo deny check` зелёный |
 
 ## Найдено в CI после добавления задачи `crates`
