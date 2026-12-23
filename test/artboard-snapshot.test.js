@@ -12,7 +12,7 @@ function fakeDocument({ primary = null, any = null } = {}) {
   return {
     created,
     querySelector: selector =>
-      selector === '.preview-group-primary .ui-node.frame'
+      selector === '.preview-group-primary .ui-node'
         ? primary
         : selector === '#preview'
           ? null
@@ -95,12 +95,18 @@ test('the snapshot document is sized to the artboard and rounds its edges', () =
   assert.ok(svg.endsWith('<div id="x" /></foreignObject></svg>'));
 });
 
-test('the primary pane is preferred and any frame is the fallback', () => {
+test('the primary pane is preferred and any artboard is the fallback', () => {
   const primary = { name: 'primary' };
   const any = { name: 'any' };
   assert.equal(artboardFrame(fakeDocument({ primary, any })), primary);
   assert.equal(artboardFrame(fakeDocument({ any })), any);
   assert.equal(artboardFrame(fakeDocument()), null);
+});
+
+test('a root container of any type is an artboard, not only Frame', () => {
+  const column = { className: 'ui-node column' };
+  const doc = { querySelector: selector => (selector === '.ui-node' ? column : null) };
+  assert.equal(artboardFrame(doc), column);
 });
 
 test('snapshotting without a frame reports the missing preview', async () => {

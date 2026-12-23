@@ -80,15 +80,12 @@ const COPIED = [
 const MAX_SCALE = 4;
 
 /**
- * The artboard the preview shows: the primary pane's root frame, or the first frame on the canvas
+ * The artboard the preview shows: the primary pane's root container, or the first one on the canvas
  * when the split preview puts the entry into another pane.
  * @param {Document} doc
  */
 export function artboardFrame(doc = document) {
-  return (
-    doc.querySelector('.preview-group-primary .ui-node.frame') ??
-    doc.querySelector('.ui-node.frame')
-  );
+  return doc.querySelector('.preview-group-primary .ui-node') ?? doc.querySelector('.ui-node');
 }
 /**
  * The legacy vector renderer paints the scene into a canvas instead of a DOM frame, so that canvas is
