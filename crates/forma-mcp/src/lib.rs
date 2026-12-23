@@ -3,6 +3,7 @@ pub mod cli;
 pub mod code_mode;
 pub mod opencli;
 pub mod protocol;
+pub mod snapshot;
 
 use bridge::Bridge;
 use forma::mcp::McpApp;
@@ -157,7 +158,7 @@ impl McpServer {
                 });
                 if self.mode == ServerMode::Code {
                     init["instructions"] = json!(
-                        "Forma MCP runs in Code Mode by default, exposing `search` and `execute` over 58 Studio IDE and embedded Runtime tools. Call `search` first to discover tools and their schemas, then call `execute` to run multi-step pipelines with `$var` / `${var}` references, data ops, conditionals, and loops in a single round-trip. Pass `--legacy-tools` or set `FORMA_MCP_MODE=tools` to list all 58 tools directly."
+                        "Forma MCP runs in Code Mode by default, exposing `search` and `execute` over 62 Studio IDE and embedded Runtime tools. Call `search` first to discover tools and their schemas, then call `execute` to run multi-step pipelines with `$var` / `${var}` references, data ops, conditionals, and loops in a single round-trip. Pass `--legacy-tools` or set `FORMA_MCP_MODE=tools` to list all 62 tools directly."
                     );
                 }
                 success_response(id, init)
@@ -263,9 +264,15 @@ fn invoke_catalog_parts(
     if let Some(tool) = protocol::find_tool(name) {
         let validated =
             protocol::validate_arguments(tool, arguments).map_err(ToolError::Execution)?;
-        bridge
-            .call(name, validated)
-            .map_err(|error| ToolError::Execution(error.to_string()))
+        let result = bridge
+            .call(name, validated.clone())
+            .map_err(|error| ToolError::Execution(error.to_string()))?;
+        // The snapshot comes back as a PNG data URL from the page; the server is the only side that
+        // can put it on disk, so it writes the file here and hides the payload from the caller.
+        if name == "preview_snapshot" {
+            return snapshot::finish(result, &validated).map_err(ToolError::Execution);
+        }
+        Ok(result)
     } else if forma::mcp::is_runtime_tool(name) {
         match arguments {
             None | Some(Value::Null) => app

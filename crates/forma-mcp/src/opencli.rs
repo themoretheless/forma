@@ -46,7 +46,7 @@ pub fn opencli_document() -> Value {
         "info": {
             "title": "Forma CLI",
             "summary": "Unified OpenCLI and MCP command-line interface for Forma Studio and embedded Forma Runtime",
-            "description": "Exposes all 58 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
+            "description": "Exposes all 62 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
             "version": env!("CARGO_PKG_VERSION"),
             "license": {
                 "name": "MIT OR Apache-2.0",
@@ -334,7 +334,7 @@ fn built_in_commands() -> Vec<Value> {
                 option_value(
                     "--legacy-tools",
                     vec!["--all-tools".into()],
-                    "Expose all 58 individual Studio and Runtime tools directly on tools/list",
+                    "Expose all 62 individual Studio and Runtime tools directly on tools/list",
                     false,
                     false,
                     None,
@@ -515,7 +515,7 @@ mod tests {
     }
 
     #[test]
-    fn opencli_document_contains_schema_and_all_63_unique_commands() {
+    fn opencli_document_contains_schema_and_all_67_unique_commands() {
         let doc = opencli_document();
         assert_eq!(doc["opencli"], "0.1");
         assert!(doc["info"]["title"].is_string());
@@ -525,7 +525,7 @@ mod tests {
         assert!(doc["examples"].is_array());
 
         let commands = doc["commands"].as_array().unwrap();
-        assert_eq!(commands.len(), 63);
+        assert_eq!(commands.len(), 67);
 
         let mut seen = BTreeSet::new();
         for cmd in commands {

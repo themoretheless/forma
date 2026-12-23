@@ -289,3 +289,89 @@ test('component_select and component_property resolve nodes by stableId across s
   });
   assert.equal(selected.length, 2);
 });
+
+test('component_declaration splices one header declaration instead of rewriting the file', () => {
+  const source = 'component Demo {\n    state open: Bool = false;\n\n    Frame { width: 10; }\n}';
+  const commits = [];
+  const { commands } = studioWith({
+    files: { 'ui/Demo.ui': source },
+    liveSource: () => source,
+    commitSource: change => commits.push(change),
+  });
+  const result = commands.component_declaration({
+    kind: 'state',
+    name: 'open',
+    value: 'true',
+    expectedContent: source,
+  });
+  assert.equal(result.changed, true);
+  assert.equal(typeof result.start, 'number');
+  assert.ok(result.content.includes('state open: Bool = true;'));
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0].file, 'ui/Demo.ui');
+  assert.equal(commits[0].insert, 'state open: Bool = true;');
+  assert.equal(commits[0].reselect, result.start);
+  assert.throws(
+    () =>
+      commands.component_declaration({
+        kind: 'state',
+        name: 'open',
+        value: 'false',
+        expectedContent: 'component Demo { Frame { width: 10; } }',
+      }),
+    /Stale or invalid source/,
+  );
+});
+
+test('component_declaration can edit a declaration in another open file by path', () => {
+  const other = 'component Other {\n    Frame { width: 10; }\n}';
+  const commits = [];
+  const { commands } = studioWith({
+    files: { 'ui/Demo.ui': SOURCE, 'ui/Other.ui': other },
+    liveSource: path => (path === 'ui/Other.ui' ? other : SOURCE),
+    commitSource: change => commits.push(change),
+  });
+  const result = commands.component_declaration({
+    path: 'ui/Other.ui',
+    kind: 'state',
+    name: 'open',
+    type: 'Bool',
+    value: 'false',
+    expectedContent: other,
+  });
+  assert.ok(result.content.includes('state open: Bool = false;'));
+  assert.equal(commits[0].file, 'ui/Other.ui');
+  assert.throws(
+    () =>
+      commands.component_declaration({
+        path: 'ui/Missing.ui',
+        kind: 'state',
+        name: 'open',
+        type: 'Bool',
+        value: 'false',
+        expectedContent: other,
+      }),
+    /No file/,
+  );
+});
+
+test('component_declarations_read reports the header of the entry or of a named file', () => {
+  const source = 'component Demo {\n    state open: Bool = false;\n\n    Frame { width: 10; }\n}';
+  const other = "component Other {\n    prop title: String = 'x';\n\n    Frame { width: 10; }\n}";
+  const { commands } = studioWith({
+    files: { 'ui/Demo.ui': source, 'ui/Other.ui': other },
+    liveSource: path => (path === 'ui/Other.ui' ? other : source),
+  });
+  const entry = commands.component_declarations_read({});
+  assert.equal(entry.path, 'ui/Demo.ui');
+  assert.deepEqual(entry.state, [
+    { name: 'open', type: 'Bool', text: 'state open: Bool = false;' },
+  ]);
+  const named = commands.component_declarations_read({ path: 'ui/Other.ui' });
+  assert.equal(named.path, 'ui/Other.ui');
+  assert.deepEqual(
+    named.prop.map(prop => prop.name),
+    ['title'],
+  );
+  assert.throws(() => commands.component_declarations_read({ path: 'ui/Nope.ui' }), /No file/);
+});

@@ -289,7 +289,7 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
         assert!(tool["annotations"]["destructiveHint"].is_boolean());
     }
 
-    // 2b. Code Mode search discovers all 58 tools and filters cleanly.
+    // 2b. Code Mode search discovers all 62 tools and filters cleanly.
     proc.send(&json!({
         "jsonrpc": "2.0",
         "id": 301,
@@ -303,8 +303,8 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
     assert_eq!(search_all["result"]["isError"], false);
     let search_payload: Value =
         serde_json::from_str(search_all["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(search_payload["totalCatalog"], 58);
-    assert_eq!(search_payload["returned"], 58);
+    assert_eq!(search_payload["totalCatalog"], 62);
+    assert_eq!(search_payload["returned"], 62);
 
     // 2c. Code Mode execute chains Studio bridge + embedded runtime + resource + ops in one call.
     proc.send(&json!({
@@ -516,7 +516,7 @@ fn stdio_server_unifies_studio_bridge_and_runtime_tools_end_to_end() {
 }
 
 #[test]
-fn stdio_server_legacy_tools_mode_lists_all_58_tools() {
+fn stdio_server_legacy_tools_mode_lists_all_62_tools() {
     let dir = TempDir::new("forma-mcp-legacy");
     let bridge_path = dir.0.join("bridge.json");
 
@@ -537,7 +537,7 @@ fn stdio_server_legacy_tools_mode_lists_all_58_tools() {
         proc.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let list = proc.recv();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 58);
+        assert_eq!(tools.len(), 62);
         assert!(proc.finish().success());
     }
 }
@@ -578,7 +578,7 @@ fn forma_cli_and_opencli_work_end_to_end() {
     assert!(mcp_opencli.status.success());
     let spec: Value = serde_json::from_slice(&mcp_opencli.stdout).unwrap();
     assert_eq!(spec["opencli"], "0.1");
-    assert_eq!(spec["commands"].as_array().unwrap().len(), 63);
+    assert_eq!(spec["commands"].as_array().unwrap().len(), 67);
 
     let ui_status = Command::new(env!("CARGO_BIN_EXE_forma-cli"))
         .args(["ui-status", "--compact"])

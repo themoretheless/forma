@@ -12,7 +12,9 @@ import {
   moveAmongSiblings,
   removeElement,
 } from '../compiler/element-edit.js';
+import { componentDeclarationEdit, readDeclarations } from '../compiler/component-declarations.js';
 import { insertableControls } from '../compiler/control-catalog.js';
+import { snapshotArtboard } from '../preview/artboard-snapshot.js';
 
 export function createDesignCommands(studio, helpers) {
   const { $ } = studio;
@@ -72,6 +74,12 @@ export function createDesignCommands(studio, helpers) {
       studio.rendererPicker.value = args.renderer;
       studio.rendererPicker.onchange();
       return snapshot();
+    },
+    // A frame of the artboard for review: a browser cannot screenshot itself, so the page rasterizes
+    // the frame it already paints and the MCP server writes the PNG when `outputPath` names one.
+    async preview_snapshot(args) {
+      const { dataUrl, width, height, scale } = await snapshotArtboard({ scale: args.scale });
+      return { dataUrl, width, height, scale, renderer: studio.renderer, entry: studio.entry };
     },
     vector_status() {
       return studio.vectorPreview?.snapshot() ?? { ready: false };
@@ -212,6 +220,35 @@ export function createDesignCommands(studio, helpers) {
       input.value = String(args.value);
       input.onchange();
       return snapshot();
+    },
+    // The component header had no command: `component_property` edits a control's property, so an
+    // agent that needed `state`, `shortcut` or `tokens` rewrote the whole file. This splices one
+    // declaration against the live text and reports the statement start for the next read. The
+    // other splice commands are entry-scoped because the designer shows that tree; a declaration is
+    // text next to the component, so a `path` can name any open file.
+    component_declaration(args) {
+      const { entry, error } = studio;
+      const path = typeof args.path === 'string' && args.path.length ? args.path : entry;
+      requireFile(path);
+      if (path === entry && error)
+        throw Error('Fix diagnostics before editing the entry component');
+      const source = studio.liveSource(path);
+      if (source !== args.expectedContent)
+        throw Error('Stale or invalid source. Read the file first.');
+      const change = componentDeclarationEdit(source, args);
+      studio.commitSource({ file: path, source, ...change, reselect: change.start });
+      return {
+        start: change.start,
+        content: source.slice(0, change.from) + change.insert + source.slice(change.to),
+        changed: true,
+      };
+    },
+    // The read side of the same surface: an agent asks what is declared instead of reading the
+    // whole file, then edits by name with `component_declaration`.
+    component_declarations_read(args) {
+      const path = typeof args.path === 'string' && args.path.length ? args.path : studio.entry;
+      requireFile(path);
+      return { path, ...readDeclarations(studio.liveSource(path)) };
     },
     // The palette's own list, so an agent inserts exactly what a designer can insert.
     component_controls() {

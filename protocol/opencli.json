@@ -3,7 +3,7 @@
   "info": {
     "title": "Forma CLI",
     "summary": "Unified OpenCLI and MCP command-line interface for Forma Studio and embedded Forma Runtime",
-    "description": "Exposes all 58 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
+    "description": "Exposes all 62 Forma Studio bridge and embedded Runtime operations, Code Mode search/execute pipelines, OpenCLI specification export, and stdio MCP server startup.",
     "version": "0.1.0",
     "license": {
       "name": "MIT OR Apache-2.0",
@@ -433,7 +433,7 @@
           "aliases": [
             "--all-tools"
           ],
-          "description": "Expose all 58 individual Studio and Runtime tools directly on tools/list"
+          "description": "Expose all 62 individual Studio and Runtime tools directly on tools/list"
         }
       ],
       "metadata": [
@@ -947,6 +947,79 @@
       ]
     },
     {
+      "name": "file_delete",
+      "aliases": [
+        "file-delete"
+      ],
+      "description": "Delete one project file and keep the editor consistent: the file leaves open and split tabs, and the preview entry moves to the first remaining .ui file when the entry itself is deleted. Destructive and irreversible in the virtual project; refuses to delete the last file, the last component, and a file that another component still references through #[design(...)] or #[use(...)].",
+      "options": [
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "project"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": true
+        }
+      ]
+    },
+    {
       "name": "file_open",
       "aliases": [
         "file-open"
@@ -1361,6 +1434,78 @@
       ],
       "description": "Read loaded vector source, template, actual CPU/WebGPU backend, geometry uploads, frame counters and fallback reason",
       "options": [
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "preview_snapshot",
+      "aliases": [
+        "preview-snapshot"
+      ],
+      "description": "Rasterize the preview artboard to a PNG without a window screenshot: the HTML preview is a live DOM, so the frame is cloned with its computed styles, drawn into a canvas and returned as a data URL; the legacy vector renderer's artboard canvas is copied instead. scale multiplies the pixel size without changing layout. outputPath asks the MCP server to write the PNG to that file (relative to the server working directory) and report the path instead of the payload; the reply names the entry component that was captured.",
+      "options": [
+        {
+          "name": "--output-path",
+          "aliases": [
+            "--outputPath"
+          ],
+          "description": "outputPath (string)",
+          "arguments": [
+            {
+              "name": "outputPath",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--scale",
+          "description": "scale (string | number | boolean | null)",
+          "arguments": [
+            {
+              "name": "scale",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string | number | boolean | null"
+            }
+          ]
+        },
         {
           "name": "--json",
           "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
@@ -2528,6 +2673,269 @@
       ]
     },
     {
+      "name": "component_declaration",
+      "aliases": [
+        "component-declaration"
+      ],
+      "description": "Edit one component-level declaration instead of rewriting the file: state, prop, let, shortcut, token, event, enum, struct, style or i18n. upsert creates it or rewrites the declaration named by name (shortcut: combo; i18n: locale); remove deletes the line or block it owns. Values are markup text as the file spells them: false, 240, 'Текст', #3178BA; state and prop take type, prop takes required; shortcut takes combo and action such as state.toggle('expanded'); event takes value as its parameter list; enum takes value as comma-separated variants, struct/style/i18n as semicolon-separated entries (fields, properties, localized keys). `use` and `design` are the attributes above the component: name carries the referenced path and upsert writes #[use('...')] or replaces the single #[design('...')]. A block declaration that still has comments is refused instead of rewritten. Edits the preview entry unless path names another file. Returns the statement start and the file text for the next expectedContent.",
+      "options": [
+        {
+          "name": "--action",
+          "description": "action (string)",
+          "arguments": [
+            {
+              "name": "action",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--combo",
+          "description": "combo (string)",
+          "arguments": [
+            {
+              "name": "combo",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--expected-content",
+          "aliases": [
+            "--expectedContent"
+          ],
+          "description": "expectedContent (string)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "expectedContent",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--kind",
+          "description": "kind (enum)",
+          "required": true,
+          "arguments": [
+            {
+              "name": "kind",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "state",
+                "prop",
+                "let",
+                "shortcut",
+                "token",
+                "event",
+                "enum",
+                "struct",
+                "style",
+                "i18n",
+                "use",
+                "design"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--name",
+          "description": "name (string)",
+          "arguments": [
+            {
+              "name": "name",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--op",
+          "description": "op (enum)",
+          "arguments": [
+            {
+              "name": "op",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "upsert",
+                "remove"
+              ],
+              "description": "enum"
+            }
+          ]
+        },
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--required",
+          "description": "required (boolean)",
+          "arguments": [
+            {
+              "name": "required",
+              "arity": {
+                "minimum": 0,
+                "maximum": 1
+              },
+              "acceptedValues": [
+                "true",
+                "false"
+              ],
+              "description": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "--type",
+          "description": "type (string)",
+          "arguments": [
+            {
+              "name": "type",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--value",
+          "description": "value (string)",
+          "arguments": [
+            {
+              "name": "value",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "string"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": false
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "component_declarations_read",
+      "aliases": [
+        "component-declarations-read"
+      ],
+      "description": "Read every component-level declaration with the text it owns, so an edit is made by name instead of reading the whole file: state, prop, let, shortcut, token, event, enum, struct, style, i18n and the #[use]/#[design] attributes, each with its type, entries or reference and its source text. Reads the preview entry unless path names another file.",
+      "options": [
+        {
+          "name": "--path",
+          "description": "path (path)",
+          "arguments": [
+            {
+              "name": "path",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "path"
+            }
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Pass arguments as a JSON object, @file path, or '-' for stdin",
+          "arguments": [
+            {
+              "name": "payload",
+              "arity": {
+                "minimum": 1,
+                "maximum": 1
+              },
+              "description": "JSON object string, @path/to/file.json, or '-'"
+            }
+          ]
+        }
+      ],
+      "metadata": [
+        {
+          "name": "domain",
+          "value": "design"
+        },
+        {
+          "name": "target",
+          "value": "studio"
+        },
+        {
+          "name": "readOnly",
+          "value": true
+        },
+        {
+          "name": "destructive",
+          "value": false
+        }
+      ]
+    },
+    {
       "name": "component_controls",
       "aliases": [
         "component-controls"
@@ -2573,7 +2981,7 @@
       "aliases": [
         "component-insert"
       ],
-      "description": "Insert one control next to a node from component_tree; side is the slot: inside (a container), after (a sibling) or auto (follow the selection). Returns the node start the preview selected and the file text for the next expectedContent, with changed telling whether the file moved.",
+      "description": "Insert one control next to a node from component_tree; side is the slot: inside (a container, last child), first (a container, before its first child), after (a sibling) or auto (follow the selection). Returns the node start the preview selected and the file text for the next expectedContent, with changed telling whether the file moved.",
       "options": [
         {
           "name": "--expected-content",
@@ -2620,6 +3028,7 @@
               },
               "acceptedValues": [
                 "inside",
+                "first",
                 "after",
                 "auto"
               ],

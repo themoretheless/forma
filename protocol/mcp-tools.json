@@ -73,6 +73,17 @@
     "readOnly": false
   },
   {
+    "name": "file_delete",
+    "domain": "project",
+    "description": "Delete one project file and keep the editor consistent: the file leaves open and split tabs, and the preview entry moves to the first remaining .ui file when the entry itself is deleted. Destructive and irreversible in the virtual project; refuses to delete the last file, the last component, and a file that another component still references through #[design(...)] or #[use(...)].",
+    "schema": {
+      "path": { "type": "path" },
+      "expectedContent": { "type": "string", "optional": true }
+    },
+    "readOnly": false,
+    "destructive": true
+  },
+  {
     "name": "file_open",
     "domain": "project",
     "description": "Open a file in the editor",
@@ -130,6 +141,16 @@
     "domain": "design",
     "description": "Read loaded vector source, template, actual CPU/WebGPU backend, geometry uploads, frame counters and fallback reason",
     "schema": {},
+    "readOnly": true
+  },
+  {
+    "name": "preview_snapshot",
+    "domain": "design",
+    "description": "Rasterize the preview artboard to a PNG without a window screenshot: the HTML preview is a live DOM, so the frame is cloned with its computed styles, drawn into a canvas and returned as a data URL; the legacy vector renderer's artboard canvas is copied instead. scale multiplies the pixel size without changing layout. outputPath asks the MCP server to write the PNG to that file (relative to the server working directory) and report the path instead of the payload; the reply names the entry component that was captured.",
+    "schema": {
+      "scale": { "type": "scalar", "optional": true },
+      "outputPath": { "type": "string", "optional": true }
+    },
     "readOnly": true
   },
   {
@@ -271,6 +292,33 @@
     "readOnly": false
   },
   {
+    "name": "component_declaration",
+    "domain": "design",
+    "description": "Edit one component-level declaration instead of rewriting the file: state, prop, let, shortcut, token, event, enum, struct, style or i18n. upsert creates it or rewrites the declaration named by name (shortcut: combo; i18n: locale); remove deletes the line or block it owns. Values are markup text as the file spells them: false, 240, 'Текст', #3178BA; state and prop take type, prop takes required; shortcut takes combo and action such as state.toggle('expanded'); event takes value as its parameter list; enum takes value as comma-separated variants, struct/style/i18n as semicolon-separated entries (fields, properties, localized keys). `use` and `design` are the attributes above the component: name carries the referenced path and upsert writes #[use('...')] or replaces the single #[design('...')]. A block declaration that still has comments is refused instead of rewritten. Edits the preview entry unless path names another file. Returns the statement start and the file text for the next expectedContent.",
+    "schema": {
+      "kind": { "type": "enum", "values": ["state", "prop", "let", "shortcut", "token", "event", "enum", "struct", "style", "i18n", "use", "design"] },
+      "op": { "type": "enum", "values": ["upsert", "remove"], "optional": true },
+      "name": { "type": "string", "optional": true },
+      "combo": { "type": "string", "optional": true },
+      "action": { "type": "string", "optional": true },
+      "type": { "type": "string", "optional": true },
+      "value": { "type": "string", "optional": true },
+      "required": { "type": "boolean", "optional": true },
+      "path": { "type": "path", "optional": true },
+      "expectedContent": { "type": "string" }
+    },
+    "readOnly": false
+  },
+  {
+    "name": "component_declarations_read",
+    "domain": "design",
+    "description": "Read every component-level declaration with the text it owns, so an edit is made by name instead of reading the whole file: state, prop, let, shortcut, token, event, enum, struct, style, i18n and the #[use]/#[design] attributes, each with its type, entries or reference and its source text. Reads the preview entry unless path names another file.",
+    "schema": {
+      "path": { "type": "path", "optional": true }
+    },
+    "readOnly": true
+  },
+  {
     "name": "component_controls",
     "domain": "design",
     "description": "List the controls the palette can insert, each with the markup it inserts",
@@ -280,11 +328,11 @@
   {
     "name": "component_insert",
     "domain": "design",
-    "description": "Insert one control next to a node from component_tree; side is the slot: inside (a container), after (a sibling) or auto (follow the selection). Returns the node start the preview selected and the file text for the next expectedContent, with changed telling whether the file moved.",
+    "description": "Insert one control next to a node from component_tree; side is the slot: inside (a container, last child), first (a container, before its first child), after (a sibling) or auto (follow the selection). Returns the node start the preview selected and the file text for the next expectedContent, with changed telling whether the file moved.",
     "schema": {
       "start": { "type": "int" },
       "markup": { "type": "string" },
-      "side": { "type": "enum", "values": ["inside", "after", "auto"], "optional": true },
+      "side": { "type": "enum", "values": ["inside", "first", "after", "auto"], "optional": true },
       "expectedContent": { "type": "string" }
     },
     "readOnly": false

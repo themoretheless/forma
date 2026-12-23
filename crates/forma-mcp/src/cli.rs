@@ -1163,11 +1163,11 @@ fn root_help_text() -> String {
            forma-cli [global-options] <command> [command-options]\n\n\
          Built-in commands:\n  \
            opencli               Print, write (--output), or verify (--check) OpenCLI 0.1 spec\n  \
-           list                  List all 58 Studio & Runtime commands\n  \
+           list                  List all 62 Studio & Runtime commands\n  \
            search                Search tools & schemas (Code Mode discovery)\n  \
            execute               Execute a Code Mode multi-step pipeline (--json / stdin)\n  \
-           mcp                   Start MCP stdio server (--code-mode default, --legacy-tools for all 58)\n  \
-           <tool>                Run any of the 58 Studio/Runtime tools directly (snake_case or kebab-case)\n\n\
+           mcp                   Start MCP stdio server (--code-mode default, --legacy-tools for all 62)\n  \
+           <tool>                Run any of the 62 Studio/Runtime tools directly (snake_case or kebab-case)\n\n\
          Global options:\n  \
            --bridge <path>       Path to .forma/bridge.json\n  \
            --source <path>       Initial .ui scene file for embedded Runtime\n  \
@@ -1237,7 +1237,7 @@ mod tests {
         assert_eq!(code, EXIT_OK, "stderr: {err}");
         let doc: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(doc["opencli"], "0.1");
-        assert_eq!(doc["commands"].as_array().unwrap().len(), 63);
+        assert_eq!(doc["commands"].as_array().unwrap().len(), 67);
 
         let (code, out, err) = exec_cli(&["list", "--target", "embedded", "--compact"], "");
         assert_eq!(code, EXIT_OK, "stderr: {err}");
@@ -1247,7 +1247,22 @@ mod tests {
         let (code, out, err) = exec_cli(&["search", "--query", "snapshot", "--no-schema"], "");
         assert_eq!(code, EXIT_OK, "stderr: {err}");
         let found: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(found["tools"][0]["name"], "ui_render_snapshot");
+        let names: Vec<&str> = found["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        // Both snapshot surfaces answer to the same word: the Studio artboard and the embedded
+        // runtime scene.
+        assert!(
+            names.contains(&"ui_render_snapshot"),
+            "runtime snapshot tool: {names:?}"
+        );
+        assert!(
+            names.contains(&"preview_snapshot"),
+            "studio snapshot tool: {names:?}"
+        );
 
         let (code, out, err) = exec_cli(&["ui-click", "--key", "first", "--compact"], "");
         assert_eq!(code, EXIT_OK, "stderr: {err}");

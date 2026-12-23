@@ -142,11 +142,26 @@ export function mountDevBridge(hot, studio, env = globalThis) {
 
   // MCP transport: the server forwards a command, the editor answers through the same facade.
   const hello = () => hot.send('forma:hello', {});
+  // A command may answer with a promise — a snapshot has to rasterize the artboard first — so the
+  // transport waits for it and reports a rejection the same way as a synchronous throw.
   const handle = ({ id, command, args }) => {
+    // A reload can close the socket between the command and its answer; the caller times out on its
+    // own side, so a throw here would only become an unhandled rejection in the page.
+    const send = payload => {
+      try {
+        hot.send('forma:result', payload);
+      } catch {
+        // The channel is gone; nothing left to answer into.
+      }
+    };
+    const answer = result => send({ id, result });
+    const fail = error => send({ id, error: error?.message ?? String(error) });
     try {
-      hot.send('forma:result', { id, result: studio.ideCommand(command, args) });
+      const value = studio.ideCommand(command, args);
+      if (value && typeof value.then === 'function') value.then(answer, fail);
+      else answer(value);
     } catch (e) {
-      hot.send('forma:result', { id, error: e.message });
+      fail(e);
     }
   };
 
