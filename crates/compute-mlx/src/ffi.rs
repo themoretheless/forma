@@ -1,4 +1,4 @@
-//! Small, audited subset of MLX-C 0.6/0.7. No Python or link-time dependency.
+//! Small, audited subset of MLX-C 0.6 to 0.8. No Python or link-time dependency.
 mod attention;
 use attention::Attention;
 mod cumsum;
@@ -92,7 +92,7 @@ macro_rules! metal_api {
             /// # Safety
             ///
             /// `library` must outlive every resolved function pointer (`_library` in
-            /// `Api`) and match the MLX-C 0.6/0.7 custom Metal kernel C ABI.
+            /// `Api`) and match the MLX-C 0.6 to 0.8 custom Metal kernel C ABI.
             unsafe fn load(library: &Library) -> Option<Self> {
                 $(
                     // SAFETY: caller upholds `library` lifetime and MLX-C Metal ABI layout.
@@ -161,7 +161,7 @@ macro_rules! api {
                 // SAFETY: Caller-selected native library paths are trusted dynamic libraries; the handle stays owned by `_library`.
                 let library=unsafe { Library::new(path) }.map_err(|e|e.to_string())?;
                 $(
-                    // SAFETY: `_library` stays alive inside `Api`; each symbol signature matches MLX-C 0.6/0.7.
+                    // SAFETY: `_library` stays alive inside `Api`; each symbol signature matches MLX-C 0.6 to 0.8.
                     let $name=*unsafe { library.get::<$ty>(format!("mlx_{}\0",stringify!($name).trim_start_matches("r#")).as_bytes()) }.map_err(|e|e.to_string())?;
                 )*
                 // MLX-C only exports these accessors when its host compiler

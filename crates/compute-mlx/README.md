@@ -18,7 +18,7 @@ shared contract and qualification (`docs/qualification/tensor-convolution-2026-0
 
 ### Libraries and device
 
-The current adapter requires MLX with its **Metal GPU backend**. It was executed on Apple M4 Max with Homebrew MLX-C **0.6.0_4** and MLX **0.32.1**. The binding follows the MLX-C 0.6 ABI. Builds need Rust and the cached `libloading` dependency; the C/C++ SDK is only needed to install or build the external runtime.
+The current adapter requires MLX with its **Metal GPU backend**. It was executed on Apple M4 Max with Homebrew MLX-C **0.6.0_4** and MLX **0.32.1**. The binding follows the MLX-C 0.6 ABI and also accepts 0.7, 0.8 and the later signature with `window_size` that Homebrew ships as **0.8.0_3** with MLX **0.33.0**; exported symbols select the attention signature, because the version number alone does not identify it. Builds need Rust and the cached `libloading` dependency; the C/C++ SDK is only needed to install or build the external runtime.
 
 `MlxBackend::new_gpu()` loads MLX-C at runtime. Set `COMPUTE_MLX_LIBRARY` to a trusted, ABI-compatible shared library before creating the first backend. Otherwise, macOS discovery checks the Homebrew ARM prefix, `/usr/local/lib`, then the system loader. Missing libraries, missing symbols, absent Metal support, and native errors return `MlxError`. The native module is excluded on `wasm32`; this is not a browser backend.
 
