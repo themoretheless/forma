@@ -22,6 +22,14 @@ import { createLatestOnly } from '../shared/latest-only.js';
 import { escapeHtml as esc } from '../shared/text.js';
 import { studioEventTypes } from '../shared/studio-events.js';
 
+/** Resolve a state default; list/object literals are kept structured. */
+const stateDefault = value => {
+  if (Array.isArray(value)) return structuredClone(value);
+  if (value && typeof value === 'object' && !('expression' in value) && !('expr' in value))
+    return structuredClone(value);
+  return resolve(value, {});
+};
+
 /**
  * Coordinates UI compilation, vector/HTML preview rendering, design presets, and debugger runtime.
  * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, studioCache: any, studioEvents: any, hot?: any, writeStorage: any, createShellRegion?: Function, onOpenFile?: (path: string) => void, onSelectNode: (node: any) => void, onRenderInspector: () => void, onRefreshControlTree: () => void, onRefreshStatesPanel: () => void, onOutput: () => void, onLog: (text: string) => void, onSyncTabs: () => void, onUpdateLayoutInspector: () => void, onUpdateCanvasTools: () => void, onUpdateOverlays: () => void, captureSelection: any, restoreSelectionById: any, documentObj?: Document }} options
@@ -731,7 +739,7 @@ export function createPreviewService({
         const defState = Object.fromEntries(
           Object.entries(next.stateDefinitions ?? {})
             .filter(([, d]) => d.default !== undefined)
-            .map(([k, d]) => [k, resolve(d.default, {})]),
+            .map(([k, d]) => [k, stateDefault(d.default)]),
         );
         appState.state = {
           ...defState,
@@ -769,7 +777,7 @@ export function createPreviewService({
       const defState = Object.fromEntries(
         Object.entries(appState.compiled?.stateDefinitions ?? {})
           .filter(([, d]) => d.default !== undefined)
-          .map(([k, d]) => [k, resolve(d.default, {})]),
+          .map(([k, d]) => [k, stateDefault(d.default)]),
       );
       const res = executePreviewStateAction(appState.state, action, args, defState);
       if (res.handled) onLog(res.log);
