@@ -60,6 +60,7 @@ pub enum SyntaxMode {
     #[default]
     Plain,
     Code,
+    Markdown,
 }
 
 impl SyntaxMode {
@@ -67,6 +68,7 @@ impl SyntaxMode {
         match raw.trim() {
             "" | "none" | "plain" => Ok(Self::Plain),
             "code" | "scad" | "rush" => Ok(Self::Code),
+            "markdown" | "md" => Ok(Self::Markdown),
             other => Err(format!("Unsupported syntax mode '{other}'")),
         }
     }
@@ -75,6 +77,7 @@ impl SyntaxMode {
         match self {
             Self::Plain => "none",
             Self::Code => "code",
+            Self::Markdown => "markdown",
         }
     }
 }

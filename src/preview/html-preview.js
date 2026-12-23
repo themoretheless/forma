@@ -261,9 +261,17 @@ export function renderHtmlPreview({
       }
       if (k === 'syntax') {
         const mode = String(x ?? '').trim();
-        if (n.type !== 'TextInput' || !['', 'none', 'plain', 'code', 'scad', 'rush'].includes(mode))
-          throw Error("TextInput.syntax ожидает 'none' или 'code'");
-        el.dataset.syntax = mode === 'code' || mode === 'scad' || mode === 'rush' ? 'code' : 'none';
+        if (
+          n.type !== 'TextInput' ||
+          !['', 'none', 'plain', 'code', 'scad', 'rush', 'markdown', 'md'].includes(mode)
+        )
+          throw Error("TextInput.syntax ожидает 'none', 'code' или 'markdown'");
+        el.dataset.syntax =
+          mode === 'markdown' || mode === 'md'
+            ? 'markdown'
+            : mode === 'code' || mode === 'scad' || mode === 'rush'
+              ? 'code'
+              : 'none';
         continue;
       }
       if (k === 'label') {
@@ -374,7 +382,10 @@ export function renderHtmlPreview({
     });
     Object.assign(el.style, gridStyles(n, state, parent));
     const frame =
-      multiline && (el.dataset.lineNumbers === 'true' || el.dataset.syntax === 'code')
+      multiline &&
+      (el.dataset.lineNumbers === 'true' ||
+        el.dataset.syntax === 'code' ||
+        el.dataset.syntax === 'markdown')
         ? decorateCodeInput(el)
         : el;
     if (takesCoordinates(n, parent)) freeNodes.push([n, parent, parentEl, frame]);

@@ -397,7 +397,26 @@ test('TextInput accepts code-editor properties in HTML preview and rejects inval
     () => input("fontFamily: 'serif';"),
     /TextInput\.fontFamily ожидает 'sans' или 'mono'/,
   );
-  assert.throws(() => input("syntax: 'xml';"), /TextInput\.syntax ожидает 'none' или 'code'/);
+  const [markdown, markdownMirror] = input(
+    "multiline: true; lineNumbers: true; readOnly: true; syntax: 'markdown';",
+  ).children;
+  assert.equal(markdown.dataset.syntax, 'markdown');
+  markdown.value = '---\nname: demo\n---\n\n# Title\n\n- `code` and **bold**';
+  markdown.fire('input');
+  const markdownSpans = markdownMirror.children
+    .flatMap(row => [...row.children])
+    .filter(n => n?.className)
+    .map(n => [n.textContent, n.className]);
+  assert.ok(markdownSpans.some(([text, cls]) => text === '---' && cls === 'md-muted'));
+  assert.ok(markdownSpans.some(([text, cls]) => text === 'name: demo' && cls === 'md-fm'));
+  assert.ok(markdownSpans.some(([text, cls]) => text === '#' && cls === 'md-marker'));
+  assert.ok(markdownSpans.some(([text, cls]) => text === 'Title' && cls === 'md-heading'));
+  assert.ok(markdownSpans.some(([text, cls]) => text === '`code`' && cls === 'md-code'));
+  assert.ok(markdownSpans.some(([text, cls]) => text === '**bold**' && cls === 'md-strong'));
+  assert.throws(
+    () => input("syntax: 'xml';"),
+    /TextInput\.syntax ожидает 'none', 'code' или 'markdown'/,
+  );
   assert.throws(() => input('lineNumbers: 1;'), /TextInput\.lineNumbers ожидает true или false/);
 });
 

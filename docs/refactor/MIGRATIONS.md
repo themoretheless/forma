@@ -904,3 +904,11 @@
 | 100 | 3.77 | 0.47 |
 | 1000 | 36.30 | 4.47 |
 | 3000 | 113.83 | 13.70 |
+
+## 51. `syntax: 'markdown'` в `TextInput`
+
+`TextInput.syntax` принимает `'markdown'` (синоним `'md'`) рядом с `'none'` и `'code'`; другие
+значения по-прежнему отклоняются. Нативный Runtime красит текст лексером
+`themoretheless-tokenizer-markdown`, HTML-превью повторяет его палитру построчно в
+`src/preview/code-input.js`. Крейт закреплён git-ревизией `1975afbc`, как и
+`themoretheless-tokenizer-forma`: соседний каталог `tokenizer` для сборки не нужен.

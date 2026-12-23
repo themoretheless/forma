@@ -3,6 +3,7 @@ use crate::{
     control_state::TextEdit,
     template::{Content, Text},
 };
+use themoretheless_tokenizer_markdown::{SyntaxKind as MarkdownKind, parse as parse_markdown};
 pub(crate) const MAX_VALUE_BYTES: usize = 100_000;
 fn next_semantic_revision() -> u32 {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -620,6 +621,7 @@ impl Editor {
         start: usize,
         line: &str,
         in_block_comment: &mut bool,
+        md_spans: Option<&[(std::ops::Range<usize>, [u8; 4])]>,
     ) {
         let align = self.row_align_x(line);
         let row_rtl = crate::text::has_rtl(line)
@@ -674,8 +676,11 @@ impl Editor {
             }
         }
         let code_mode = self.spec.syntax == crate::template::SyntaxMode::Code && !row_rtl;
+        let markdown_mode = self.spec.syntax == crate::template::SyntaxMode::Markdown && !row_rtl;
         let code_spans = if code_mode {
             Some(tokenize_code_line(line, self.spec.color, in_block_comment))
+        } else if markdown_mode {
+            md_spans.map(|all| markdown_row_spans(all, start, line.len(), self.spec.color))
         } else {
             None
         };
@@ -838,6 +843,8 @@ impl Editor {
             radius: 0.,
         });
         let value = self.model.value();
+        let md_spans = (self.spec.syntax == crate::template::SyntaxMode::Markdown)
+            .then(|| markdown_spans(value, self.spec.color));
         let selection = self.model.selection();
         let caret = self.model.caret();
         let active_row = value[..caret].bytes().filter(|&b| b == b'\n').count();
@@ -872,6 +879,7 @@ impl Editor {
                         byte_range.start,
                         &value[byte_range.clone()],
                         &mut in_block_comment,
+                        md_spans.as_deref(),
                     );
                 }
             } else {
@@ -884,7 +892,14 @@ impl Editor {
                         line
                     };
                     let py = y + self.top() + row as f32 * lh - self.offset[1];
-                    self.push_visual_row(&mut row_ctx, py, start, line, &mut in_block_comment);
+                    self.push_visual_row(
+                        &mut row_ctx,
+                        py,
+                        start,
+                        line,
+                        &mut in_block_comment,
+                        md_spans.as_deref(),
+                    );
                     start += raw_len + 1;
                 }
             }
@@ -1075,6 +1090,116 @@ fn is_code_keyword(word: &str) -> bool {
             | "false"
             | "undef"
     )
+}
+
+/// Markdown token colors via `themoretheless-tokenizer-markdown` (lossless, full-document
+/// lexer so front matter and fenced code are recognised across lines).
+fn markdown_color(kind: MarkdownKind, default: [u8; 4]) -> [u8; 4] {
+    const ACCENT: [u8; 4] = [0xf2, 0x85, 0x3a, 255];
+    const WARM: [u8; 4] = [0xff, 0xac, 0x72, 255];
+    const TEXT: [u8; 4] = [0xef, 0xec, 0xe4, 255];
+    const SOFT: [u8; 4] = [0xd6, 0xd0, 0xc4, 255];
+    const MUTED: [u8; 4] = [0x8f, 0x89, 0x7d, 255];
+    const CODE: [u8; 4] = [0x9f, 0xd0, 0xa8, 255];
+    const LINK: [u8; 4] = [0x7a, 0xb8, 0xf5, 255];
+    const WARN: [u8; 4] = [0xe6, 0xb9, 0x6d, 255];
+    match kind {
+        MarkdownKind::HeadingMarker
+        | MarkdownKind::SetextUnderline
+        | MarkdownKind::ListMarker
+        | MarkdownKind::ThematicBreak => ACCENT,
+        MarkdownKind::HeadingText => WARM,
+        MarkdownKind::Strong | MarkdownKind::Emphasis | MarkdownKind::Strikethrough => TEXT,
+        MarkdownKind::CodeSpan | MarkdownKind::CodeBlockLine | MarkdownKind::FenceInfo => CODE,
+        MarkdownKind::CodeFenceMarker
+        | MarkdownKind::TablePipe
+        | MarkdownKind::TableDelimiter
+        | MarkdownKind::FrontMatterDelimiter
+        | MarkdownKind::BlockquoteMarker => MUTED,
+        MarkdownKind::FrontMatter => SOFT,
+        MarkdownKind::LinkLabel
+        | MarkdownKind::LinkDestination
+        | MarkdownKind::LinkText
+        | MarkdownKind::Autolink
+        | MarkdownKind::EmailAutolink
+        | MarkdownKind::FootnoteRef
+        | MarkdownKind::FootnoteDefinitionLabel => LINK,
+        MarkdownKind::ImageMarker | MarkdownKind::HtmlBlock | MarkdownKind::HtmlInline => WARN,
+        MarkdownKind::Punctuation => [0x9b, 0x96, 0x8e, 255],
+        _ => default,
+    }
+}
+
+fn markdown_spans(value: &str, default: [u8; 4]) -> Vec<(std::ops::Range<usize>, [u8; 4])> {
+    let parsed = parse_markdown(value);
+    let mut out: Vec<(std::ops::Range<usize>, [u8; 4])> = Vec::new();
+    let mut push = |range: std::ops::Range<usize>, color: [u8; 4]| {
+        if range.is_empty() {
+            return;
+        }
+        if let Some((prev_range, prev_color)) = out.last_mut() {
+            if *prev_color == color && prev_range.end == range.start {
+                prev_range.end = range.end;
+                return;
+            }
+        }
+        out.push((range, color));
+    };
+    for token in parsed.lexed().tokens() {
+        let range = token.span.start..token.span.end;
+        let color = if token.has_error() {
+            [0xf8, 0x5b, 0x4d, 255]
+        } else {
+            markdown_color(token.kind, default)
+        };
+        push(range, color);
+    }
+    out
+}
+
+fn markdown_row_spans(
+    all: &[(std::ops::Range<usize>, [u8; 4])],
+    start: usize,
+    len: usize,
+    default: [u8; 4],
+) -> Vec<(std::ops::Range<usize>, [u8; 4])> {
+    let end = start + len;
+    let mut out: Vec<(std::ops::Range<usize>, [u8; 4])> = Vec::new();
+    let mut push = |range: std::ops::Range<usize>, color: [u8; 4]| {
+        if range.is_empty() {
+            return;
+        }
+        if let Some((prev_range, prev_color)) = out.last_mut() {
+            if *prev_color == color && prev_range.end == range.start {
+                prev_range.end = range.end;
+                return;
+            }
+        }
+        out.push((range, color));
+    };
+    let mut at = start;
+    for (range, color) in all {
+        if range.end <= start {
+            continue;
+        }
+        if range.start >= end {
+            break;
+        }
+        let a = range.start.max(start);
+        let b = range.end.min(end);
+        if a > at {
+            push(at - start..a - start, default);
+            at = a;
+        }
+        if b > a {
+            push(a - start..b - start, *color);
+            at = b;
+        }
+    }
+    if at < end {
+        push(at - start..len, default);
+    }
+    out
 }
 
 fn tokenize_code_line(
@@ -1313,3 +1438,34 @@ mod animation_tests;
 
 #[cfg(test)]
 mod semantic_epoch_tests;
+
+#[cfg(test)]
+mod markdown_highlight_tests {
+    use super::*;
+
+    const DEFAULT: [u8; 4] = [0xc9, 0xc3, 0xb7, 255];
+
+    #[test]
+    fn markdown_spans_cover_utf8_source_and_color_constructs() {
+        let src = "---\nname: demo\n---\n\n# Заголовок\n\n- `code` и **bold**\n";
+        let spans = markdown_spans(src, DEFAULT);
+        assert_eq!(spans.first().expect("spans").0.start, 0);
+        let mut end = 0;
+        for (range, _) in &spans {
+            assert_eq!(range.start, end, "spans must be contiguous");
+            end = range.end;
+        }
+        assert_eq!(end, src.len(), "spans must cover the whole UTF-8 source");
+        let color_at = |needle: &str| {
+            let at = src.find(needle).unwrap();
+            spans
+                .iter()
+                .find(|(range, _)| range.contains(&at))
+                .expect("span at needle")
+                .1
+        };
+        assert_eq!(color_at("#"), [0xf2, 0x85, 0x3a, 255]);
+        assert_eq!(color_at("`code`"), [0x9f, 0xd0, 0xa8, 255]);
+        assert_eq!(color_at("**bold**"), [0xef, 0xec, 0xe4, 255]);
+    }
+}

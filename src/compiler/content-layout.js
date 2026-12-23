@@ -60,7 +60,8 @@ export function syntaxMode(p) {
   const raw = String(p.syntax ?? '').trim();
   if (!raw || raw === 'none' || raw === 'plain') return 'none';
   if (raw === 'code' || raw === 'scad' || raw === 'rush') return 'code';
-  throw Error("TextInput.syntax ожидает 'none' или 'code'");
+  if (raw === 'markdown' || raw === 'md') return 'markdown';
+  throw Error("TextInput.syntax ожидает 'none', 'code' или 'markdown'");
 }
 const checkBool = (v, label) => {
   if (v !== undefined && typeof v !== 'boolean') throw Error(`${label} ожидает boolean`);
@@ -341,7 +342,12 @@ export function flatten(n, box, files, output, metrics) {
       readOnlyField = readOnly ? ' readOnly: true;' : '',
       wrapField = wrap ? ' wrap: true;' : '',
       lnField = lineNumbers ? ' lineNumbers: true;' : '',
-      syntaxField = syntax === 'code' ? ` syntax: ${literal('code')};` : '',
+      syntaxField =
+        syntax === 'code'
+          ? ` syntax: ${literal('code')};`
+          : syntax === 'markdown'
+            ? ` syntax: ${literal('markdown')};`
+            : '',
       dirField = dir !== 'ltr' ? ` direction: ${literal(dir)};` : '';
     output.push(
       `ContentInput { x: ${x}; y: ${y}; width: ${w}; height: ${h}; value: ${literal(String(p.value ?? ''))};${labelField} placeholder: ${literal(String(p.placeholder ?? ''))}; color: ${literal(p.color ?? { expr: '#ffffff' })}; placeholderColor: ${literal(p.placeholderColor ?? { expr: '#999999' })}; fontSize: ${fontSize}; multiline: ${multiline};${readOnlyField}${wrapField}${familyField(family)}${lnField}${syntaxField}${dirField} }`,

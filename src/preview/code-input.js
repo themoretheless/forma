@@ -8,9 +8,124 @@ const tokens = new RegExp(
 );
 const keyword = new RegExp(`^(?:${keywords})$`);
 
-function paint(line, source, syntax) {
+// Markdown preview mirror: line-oriented, mirrors the native tokenizer-markdown palette
+// (frontmatter, fences, headings, lists, tables, code spans, strong/emphasis, links, HTML).
+const MD_INLINE = new RegExp(
+  String.raw`(\`[^\`\n]*\`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(~~[^~]+~~)|(!\[[^\]]*\]\([^)]*\))|(\[[^\]]*\]\([^)]*\))|(<(?:https?:\/\/|mailto:)[^>]+>)|(<\/?[A-Za-z][^>]*>)`,
+  'g',
+);
+const appendText = (row, text, cls) => {
+  if (!text) return;
+  if (!cls) {
+    row.append(text);
+    return;
+  }
+  const span = document.createElement('span');
+  span.className = cls;
+  span.textContent = text;
+  row.append(span);
+};
+function paintMarkdownInline(row, source) {
   let offset = 0;
-  if (syntax)
+  for (const match of source.matchAll(MD_INLINE)) {
+    if (match.index > offset) row.append(source.slice(offset, match.index));
+    const value = match[0];
+    let cls = 'md-strong';
+    if (match[1]) cls = 'md-code';
+    else if (match[2] || match[3]) cls = 'md-strong';
+    else if (match[4]) cls = 'md-muted';
+    else if (match[5]) cls = 'md-warn';
+    else if (match[6] || match[7]) cls = 'md-link';
+    else if (match[8]) cls = 'md-warn';
+    appendText(row, value, cls);
+    offset = match.index + value.length;
+  }
+  if (offset < source.length) row.append(source.slice(offset));
+}
+function paintMarkdownLine(row, source, state) {
+  const fence = source.match(/^\s*(`{3,}|~{3,})(.*)$/);
+  if (state.line === 0 && /^---\s*$/.test(source)) {
+    state.frontMatter = true;
+    appendText(row, source, 'md-muted');
+    state.line++;
+    return;
+  }
+  if (state.frontMatter) {
+    if (/^---\s*$/.test(source)) {
+      state.frontMatter = false;
+      appendText(row, source, 'md-muted');
+    } else appendText(row, source, 'md-fm');
+    state.line++;
+    return;
+  }
+  if (state.fence) {
+    if (/^\s*(`{3,}|~{3,})\s*$/.test(source)) {
+      state.fence = null;
+      appendText(row, source, 'md-muted');
+    } else appendText(row, source, 'md-code');
+    state.line++;
+    return;
+  }
+  if (fence) {
+    state.fence = fence[1];
+    appendText(row, fence[1], 'md-muted');
+    appendText(row, fence[2], 'md-code');
+    state.line++;
+    return;
+  }
+  if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(source)) {
+    appendText(row, source, 'md-marker');
+    state.line++;
+    return;
+  }
+  let match = source.match(/^(\s{0,3})(#{1,6})(\s+)(.*)$/);
+  if (match) {
+    appendText(row, match[1], '');
+    appendText(row, match[2], 'md-marker');
+    appendText(row, match[3], '');
+    appendText(row, match[4], 'md-heading');
+    state.line++;
+    return;
+  }
+  match = source.match(/^(\s{0,3}(?:>\s?)+)(.*)$/);
+  if (match) {
+    appendText(row, match[1], 'md-muted');
+    paintMarkdownInline(row, match[2]);
+    state.line++;
+    return;
+  }
+  match = source.match(/^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/);
+  if (match) {
+    appendText(row, match[1], '');
+    appendText(row, match[2], 'md-marker');
+    appendText(row, match[3], '');
+    paintMarkdownInline(row, match[4]);
+    state.line++;
+    return;
+  }
+  if (source.includes('|')) {
+    const parts = source.split('|');
+    const delimiter = /^\s*:?-{1,}:?\s*$/.test(parts[0] ?? '') && parts.length > 1;
+    parts.forEach((part, index) => {
+      if (index > 0) appendText(row, '|', 'md-muted');
+      if (!part) return;
+      if (delimiter || /^\s*:?-+:?\s*$/.test(part)) appendText(row, part, 'md-muted');
+      else paintMarkdownInline(row, part);
+    });
+    state.line++;
+    return;
+  }
+  paintMarkdownInline(row, source);
+  state.line++;
+}
+
+function paint(line, source, syntax, mdState) {
+  if (syntax === 'markdown') {
+    paintMarkdownLine(line, source, mdState);
+    return;
+  }
+  let offset = 0;
+  if (syntax === 'code')
     for (const match of source.matchAll(tokens)) {
       const token = document.createElement('span');
       const value = match[0];
@@ -73,7 +188,12 @@ export function decorateCodeInput(input) {
   gutter.className = 'preview-code-gutter';
   gutter.ariaHidden = 'true';
   const numbered = input.dataset.lineNumbers === 'true';
-  const syntax = input.dataset.syntax === 'code';
+  const syntax =
+    input.dataset.syntax === 'markdown'
+      ? 'markdown'
+      : input.dataset.syntax === 'code'
+        ? 'code'
+        : null;
   gutter.hidden = !numbered;
   if (numbered) {
     const ltrPadding = inlineStartPadding(input.style, 'ltr') || '2px';
@@ -135,9 +255,10 @@ export function decorateCodeInput(input) {
     mirror.replaceChildren();
     gutter.replaceChildren();
     if (numbered) box.style.setProperty('--gutter', String(lines.length).length + 2 + 'ch');
+    const mdState = syntax === 'markdown' ? { line: 0, frontMatter: false, fence: null } : null;
     for (const [index, source] of lines.entries()) {
       const row = document.createElement('div');
-      paint(row, source, syntax);
+      paint(row, source, syntax, mdState);
       mirror.append(row);
       rows.push(row);
       sources.push(source);
@@ -151,6 +272,11 @@ export function decorateCodeInput(input) {
   };
   const update = () => {
     const lines = (input.value || '').split('\n');
+    if (syntax === 'markdown') {
+      rebuild(lines);
+      measure();
+      return;
+    }
     if (rows.length !== lines.length) {
       rebuild(lines);
       measure();
@@ -187,3 +313,5 @@ export function decorateCodeInput(input) {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(input);
   return box;
 }
+
+// Markdown mirror also handles syntax: "markdown" (tokenizer-markdown parity).

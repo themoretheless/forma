@@ -1043,6 +1043,7 @@ dependencies = [
  "softbuffer",
  "svet-graph",
  "themoretheless-tokenizer-forma",
+ "themoretheless-tokenizer-markdown",
  "unicode-segmentation",
  "wasm-bindgen",
  "winit",
@@ -2773,11 +2774,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "themoretheless-tokenizer-core"
+version = "0.8.0"
+source = "git+https://github.com/themoretheless/tokenizer?rev=1975afbcccfb0e4fffbf3902d524ccf9fce7a35b#1975afbcccfb0e4fffbf3902d524ccf9fce7a35b"
+
+[[package]]
 name = "themoretheless-tokenizer-forma"
 version = "0.8.0"
 source = "git+https://github.com/themoretheless/tokenizer?rev=1c83ab03d879b085ec53ec5badf8abcc82c2ee3c#1c83ab03d879b085ec53ec5badf8abcc82c2ee3c"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "themoretheless-tokenizer-markdown"
+version = "0.8.0"
+source = "git+https://github.com/themoretheless/tokenizer?rev=1975afbcccfb0e4fffbf3902d524ccf9fce7a35b#1975afbcccfb0e4fffbf3902d524ccf9fce7a35b"
+dependencies = [
+ "themoretheless-tokenizer-core",
 ]
 
 [[package]]

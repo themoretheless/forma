@@ -18,3 +18,11 @@
 .preview-code-mirror .code-literal { color: #dab282; }
 .preview-code-mirror .code-function { color: #b9a2dc; }
 .preview-code-mirror .code-keyword { color: #7ab8f5; }
+.preview-code-mirror .md-heading { color: #ffac72; }
+.preview-code-mirror .md-marker { color: #f2853a; }
+.preview-code-mirror .md-code { color: #9fd0a8; }
+.preview-code-mirror .md-muted { color: #8f897d; }
+.preview-code-mirror .md-strong { color: #efece4; }
+.preview-code-mirror .md-link { color: #7ab8f5; }
+.preview-code-mirror .md-warn { color: #e6b96d; }
+.preview-code-mirror .md-fm { color: #d6d0c4; }

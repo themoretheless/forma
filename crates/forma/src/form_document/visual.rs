@@ -604,6 +604,7 @@ impl Document {
                 let syn_suffix = match syntax {
                     crate::template::SyntaxMode::Plain => "",
                     crate::template::SyntaxMode::Code => " syntax:'code';",
+                    crate::template::SyntaxMode::Markdown => " syntax:'markdown';",
                 };
                 let _ = std::fmt::Write::write_fmt(
                     out,
