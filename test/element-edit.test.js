@@ -20,6 +20,7 @@ import {
   editPadding,
 } from '../src/compiler/element-edit.js';
 const apply = (s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to);
+const looksLike = (s, pattern) => new RegExp(pattern).test(s);
 const sample =
   "component Test { Frame { width: 400; Button { key: 'a'; text: 'a'; x: 10; y: 20; clicked -> actions.save(); } Button { key: 'a_2'; } } }";
 const first = s => parse(s).nodes[0].children[0];
@@ -869,4 +870,79 @@ test('editPadding updates single side, symmetric pairs or uniform padding and re
   const b = byKey(next, 'b');
   assert.match(paddingBlock(b), /выражением/);
   assert.throws(() => editPadding(next, b.start, 'top', 4, false), /выражением/);
+});
+
+test('the palette can name the first slot of a container', () => {
+  const s =
+    "component Test { Frame {\n    Text { text: 'a'; }\n    Column { Text { text: 'b'; } }\n} }";
+  const frame = parse(s).nodes[0];
+  const box = 'Rectangle { width: 4; height: 4; }';
+  const added = apply(s, insertElement(s, frame.start, box, false, 'first'));
+  assert.deepEqual(
+    parse(added).nodes[0].children.map(n => n.type),
+    ['Rectangle', 'Text', 'Column'],
+  );
+  assert.ok(looksLike(added, 'Frame \\{\\n    Rectangle \\{ width: 4;'));
+  // An inline container opens a line right after its brace, like the designer does.
+  const inline = "component Test { Frame { Text { text: 'a'; } } }";
+  const inlineFrame = parse(inline).nodes[0];
+  const inlineAdded = apply(
+    inline,
+    insertElement(inline, inlineFrame.start, "Button { key: 'n'; }", false, 'first'),
+  );
+  assert.deepEqual(
+    parse(inlineAdded).nodes[0].children.map(n => n.type),
+    ['Button', 'Text'],
+  );
+  // Only a container takes a child, exactly as `inside` does.
+  assert.throws(
+    () => insertElement(s, frame.children[0].start, box, false, 'first'),
+    /только контейнер/,
+  );
+});
+
+test('the first slot reports the inserted node, not just where the text went', () => {
+  const s =
+    "component Test { Frame {\n    Text { text: 'a'; }\n    Column { Text { text: 'b'; } }\n} }";
+  const frame = parse(s).nodes[0];
+  const edit = insertElement(s, frame.start, 'Rectangle { width: 4; height: 4; }', false, 'first');
+  const added = apply(s, edit);
+  assert.equal(added.slice(edit.start, edit.start + 9), 'Rectangle');
+  assert.equal(edit.starts.length, 1);
+  assert.equal(edit.starts[0], edit.start);
+  assert.deepEqual(
+    parse(added).nodes[0].children.map(n => n.type),
+    ['Rectangle', 'Text', 'Column'],
+  );
+});
+
+test('a slot block is inserted as markup instead of failing on its lowered key', () => {
+  const source = 'component Demo { Frame { width: 10; Column { gap: 8; } } }';
+  const column = parse(source).nodes[0].children[0];
+  const edit = insertElement(
+    source,
+    column.start,
+    "slot header { Text { text: 'Заголовок'; } }",
+    false,
+    'inside',
+  );
+  const next = apply(source, edit);
+  assert.ok(next.includes('slot header {'), next);
+  assert.ok(!next.includes("key: 'header'"), next);
+  const rendered = parse(next).nodes[0].children[0].children[0];
+  assert.equal(rendered.props.key, 'header');
+});
+
+test('an unchanged control key is not re-emitted when the markup already spells it', () => {
+  const source = 'component Demo { Frame { width: 10; Row { } } }';
+  const row = parse(source).nodes[0].children[0];
+  const edit = insertElement(
+    source,
+    row.start,
+    "Button { key: 'go'; text: 'Go'; }",
+    false,
+    'inside',
+  );
+  const next = apply(source, edit);
+  assert.equal((next.match(/key: 'go'/g) ?? []).length, 1, next);
 });

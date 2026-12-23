@@ -9,12 +9,27 @@ import {
 import { parse } from '../src/compiler/language.js';
 import {
   editElements,
+  locateElement,
   moveElement,
   removeElement,
   copyElements,
   insertElements,
 } from '../src/compiler/element-edit.js';
 const apply = (s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to);
+test('only exact element offsets match across nested and adjacent sibling ranges', () => {
+  const source = "component X { Frame { Text { text: '🌍'; }Row { Text {}Button {} }Text {} } }";
+  const root = parse(source).nodes[0];
+  const check = (node, parent) => {
+    const located = locateElement(source, node.start);
+    assert.equal(located.node.type, node.type);
+    assert.equal(located.node.start, node.start);
+    assert.equal(located.parent?.start, parent?.start);
+    assert.throws(() => locateElement(source, node.start + 1), /заново/);
+    for (const child of node.children) check(child, node);
+  };
+  check(root, null);
+  assert.throws(() => locateElement(source, root.end), /заново/);
+});
 test('alignment respects different sizes, distribution preserves outer edges', () => {
   const items = [
     { start: 1, bounds: [10, 20, 20, 30] },
@@ -69,4 +84,55 @@ test('group edits are atomic and selection offsets follow changes of different l
   const removed = editElements(next, change.starts, start => removeElement(next, start));
   assert.equal(parse(apply(next, removed)).nodes[0].children.length, 0);
   assert.deepEqual(removed.starts, []);
+});
+
+test('a mixed batch keeps gaps, counts insertions at the same offset and skips deletions', () => {
+  const source = 'component X { Frame { Text {} /* keep */ Button {} Text {} } }';
+  const [a, b, c] = parse(source).nodes[0].children;
+  const edits = new Map([
+    [a.start, { from: a.start, to: a.end, insert: '', start: a.start }],
+    [b.start, { from: b.start, to: b.start, insert: 'Text {} ', start: b.start }],
+    [c.start, { from: c.start, to: c.end, insert: 'Button {}', start: c.start }],
+  ]);
+  const change = editElements(source, [c.start, b.start, a.start, b.start], s => edits.get(s));
+  const next = apply(source, change);
+  assert.equal(next, 'component X { Frame {  /* keep */ Text {} Button {} Button {} } }');
+  assert.deepEqual(
+    change.starts,
+    parse(next)
+      .nodes[0].children.slice(1)
+      .map(n => n.start),
+  );
+  assert.equal(change.start, change.starts[0]);
+  assert.equal(
+    editElements(source, [a.start], () => null),
+    null,
+  );
+  assert.throws(() =>
+    editElements(source, [a.start], () => ({
+      from: a.start,
+      to: a.end,
+      insert: '{',
+      start: a.start,
+    })),
+  );
+});
+
+test('pasting several subtrees shifts top-level offsets by all nested key changes', () => {
+  const source =
+    "component X { Frame { Row { key: 'p'; Button { key: 'x'; } } Text { key: 'q'; } } }";
+  const [row, text] = parse(source).nodes[0].children;
+  const fragment = copyElements(source, [text.start, row.start]);
+  const change = insertElements(source, text.start, fragment);
+  const copies = parse(apply(source, change)).nodes[0].children.slice(2);
+  assert.deepEqual(
+    copies.map(n => n.props.key),
+    ['p_2', 'q_2'],
+  );
+  assert.equal(copies[0].children[0].props.key, 'x_2');
+  assert.deepEqual(
+    change.starts,
+    copies.map(n => n.start),
+  );
+  assert.equal(change.start, copies[0].start);
 });

@@ -7,7 +7,7 @@ import { restoreSelection, selectionIdentities } from './selection-restore.js';
 import { insertableControls } from '../compiler/control-catalog.js';
 import { sceneControlNodes } from '../compiler/components.js';
 import { findNodeByStart } from '../compiler/element-tree.js';
-import { parse } from '../compiler/language.js';
+import { parseShared } from '../compiler/language.js';
 
 /**
  * Coordinates interactive canvas selection, guides, zoom/pan tools, and element batch edits.
@@ -134,7 +134,7 @@ export function createCanvasService({
       const next =
         context.source.slice(0, change.from) + change.insert + context.source.slice(change.to);
       if (next === context.source) return;
-      parse(next);
+      parseShared(next);
       const vectorPreview = getVectorPreview();
       if (appState.renderer === 'vector' && vectorPreview) {
         compileComponents(

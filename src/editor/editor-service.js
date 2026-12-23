@@ -1,7 +1,7 @@
 // @ts-check
 import { mountEditor } from './editor.js';
 import { detectTokenizerLanguage } from './tokenizer-highlight.js';
-import { formatSource, parse } from '../compiler/language.js';
+import { formatSource, parseShared } from '../compiler/language.js';
 
 /**
  * Coordinates CodeMirror/textarea editing, source committing, and cursor synchronization.
@@ -72,7 +72,7 @@ export function createEditorService({
     if (appState.liveSource(file, () => $('code').value) !== source) {
       throw Error('Исходник изменился — повторите операцию');
     }
-    parse(source.slice(0, from) + insert + source.slice(to));
+    parseShared(source.slice(0, from) + insert + source.slice(to));
     if (appState.active !== file) onOpen(file);
     codeEditor.edit({ from, to, insert });
     if (reselect !== undefined) {

@@ -10,14 +10,15 @@ export const stringLiteral = formaStringLiteral;
 
 // Resolve against the current document, never a stale inspector node or a regex. A design file
 // keeps its entries outside `nodes`, in the base list and in each state, so they are walked too.
-export function sourceNode(source, start) {
-  let found = null;
+export function sourceNodes(source, starts) {
+  const found = new Map(starts.map(start => [start, null]));
+  let pending = found.size;
   const walk = nodes => {
     for (const node of nodes ?? []) {
-      if (found) continue;
-      if (node.start === start) {
-        found = node;
-        continue;
+      if (!pending) return;
+      if (found.get(node.start) === null) {
+        found.set(node.start, node);
+        pending--;
       }
       walk(node.children);
       walk(node.elseChildren);
@@ -28,24 +29,32 @@ export function sourceNode(source, start) {
   walk(doc.nodes);
   walk(doc.entries);
   for (const state of doc.states ?? []) walk(state.nodes);
-  return found;
+  return starts.map(start => found.get(start));
 }
-function propertyRange(source, nodeStart, property) {
-  const range = sourceNode(source, nodeStart)?.propertyRanges?.[property];
+export function sourceNode(source, start) {
+  return sourceNodes(source, [start])[0];
+}
+function propertyRange(node, property) {
+  const range = node?.propertyRanges?.[property];
   if (!range) throw Error(staleTarget);
   return range;
 }
-export function propertyEdit(source, nodeStart, property, value) {
-  const range = propertyRange(source, nodeStart, property);
+// Resolve and quote a literal against the original source. The owner of the transaction
+// parses the completed document, whether it contains one replacement or a whole selection.
+export function propertyReplacement(node, property, value) {
+  const range = propertyRange(node, property);
   if (
     !['string', 'number', 'boolean'].includes(typeof value) ||
     (typeof value === 'number' && !Number.isFinite(value))
   )
     throw Error('Некорректное значение свойства');
   const insert = typeof value === 'string' ? stringLiteral(value) : String(value);
-  const next = source.slice(0, range.from) + insert + source.slice(range.to);
-  parse(next); // Commit only syntactically valid replacements.
   return { ...range, insert };
+}
+export function propertyEdit(source, nodeStart, property, value) {
+  const edit = propertyReplacement(sourceNode(source, nodeStart), property, value);
+  parseShared(source.slice(0, edit.from) + edit.insert + source.slice(edit.to));
+  return edit;
 }
 // Values arrive as markup text, so they are checked in a throwaway component that puts
 // them exactly where a property value belongs.
@@ -63,7 +72,7 @@ function keptDeclarations(before, after) {
 // does inside the file: otherwise a stray brace could reopen the node and still leave a
 // parsable file with a different structure than the one that was selected.
 export function valueTextEdit(source, nodeStart, property, text) {
-  const range = propertyRange(source, nodeStart, property);
+  const range = propertyRange(sourceNode(source, nodeStart), property);
   const insert = text.trim();
   if (!insert) throw Error('Пустое значение');
   let expected;
@@ -73,7 +82,6 @@ export function valueTextEdit(source, nodeStart, property, text) {
     throw Error(`Значение не разобрано: ${error.message}`);
   }
   const next = source.slice(0, range.from) + insert + source.slice(range.to);
-  parse(next);
   if (!equalValues(sourceNode(next, nodeStart)?.props[property], expected))
     throw Error('Значение разобралось иначе, чем в исходнике');
   return { ...range, insert };
@@ -101,7 +109,6 @@ export function statementTextEdit(source, nodeStart, property, text) {
     throw Error('Обработчик требует путь actions.…, events.… или state.…');
   const insert = `${parts.key} ${parts.op} ${rhs};`;
   const next = source.slice(0, range.from) + insert + source.slice(range.to);
-  parse(next);
   const after = sourceNode(next, nodeStart);
   if (parts.op === '<->') {
     if (after?.bindings[property] !== rhs)
@@ -168,7 +175,6 @@ export function propertyAddEdit(source, nodeStart, property, text) {
   });
   const added = `${anchor.text}${property}: ${insert};${anchor.tail}`;
   const next = source.slice(0, anchor.from) + added + source.slice(anchor.to);
-  parse(next);
   const after = sourceNode(next, nodeStart);
   if (!after || !equalValues(after.props[property], expected))
     throw Error('Свойство разобралось иначе, чем в исходнике');
@@ -220,7 +226,6 @@ export function propertyRemoveEdit(source, nodeStart, property) {
       : /^\s*$/.test(prefix) && /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)*$/.test(suffix);
   if (!ownsLine) throw Error(`${property} не на отдельной строке: правьте исходник`);
   const next = source.slice(0, cutFrom) + source.slice(cutTo);
-  parse(next);
   const after = sourceNode(next, nodeStart);
   if (!after || property in after.props)
     throw Error('Свойство не удалилось: выберите элемент заново');

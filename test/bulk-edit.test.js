@@ -90,6 +90,36 @@ test('a batch of two leaves the control that was dropped out', () => {
   assert.equal(change.starts.length, 2);
 });
 
+test('batch offsets follow the controls even when a parent property follows its child', () => {
+  const text =
+    "component Batch { Frame { Column { Button { text: 'a'; } text: 'b'; } Text { text: 'c'; } } }";
+  const order = s => {
+    const [parent, sibling] = kidsOf(s);
+    return [sibling, parent, parent.children[0]];
+  };
+  const value = "🌈 'literal' ${state.title}\n";
+  const change = sharedEdit(
+    text,
+    order(text).map(n => n.start),
+    'text',
+    value,
+  );
+  const updated = order(apply(text, change));
+  assert.deepEqual(
+    change.starts,
+    updated.map(n => n.start),
+  );
+  assert.deepEqual(
+    updated.map(n => n.props.text),
+    [value, value, value],
+  );
+});
+test('a stale target or invalid literal aborts the entire batch', () => {
+  assert.throws(() => sharedEdit(source, [...starts, -1], 'height', 10), /изменилось/);
+  assert.throws(() => sharedEdit(source, starts, 'height', Infinity), /значение/);
+  assert.equal(sharedEdit(source, [], 'height', 10), null);
+});
+
 // A tiny DOM: enough for the section to build rows, find them back and run their handlers.
 const matches = (el, selector) => {
   const parts = /^([a-z]*)((?:\.[\w-]+)*)(?:\[data-(\w+)(?:=(?:"([^"]*)"|([^\]]*)))?\])?$/.exec(

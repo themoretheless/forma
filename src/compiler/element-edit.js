@@ -2,19 +2,22 @@ import { parse, parseShared } from './language.js';
 import { containerTypes, intrinsicLength, weight } from './component-layout.js';
 import { flowsCoordinates, hasTracks } from './positioning.js';
 import { formaStringLiteral } from '../shared/text.js';
+// Siblings in the parsed source have ordered, disjoint UTF-16 ranges. Only
+// one can contain the offset. Descend into it without indexing the whole file.
 export function locateElement(source, start) {
-  let found;
-  const walk = (nodes, parent) => {
-    for (const node of nodes) {
-      if (found) return;
-      if (node.start === start) {
-        found = { node, parent };
-        return;
-      }
-      walk(node.children, node);
+  function find(nodes, parent) {
+    let low = 0,
+      high = nodes.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      const node = nodes[mid];
+      if (start === node.start) return { node, parent };
+      if (start < node.start) high = mid;
+      else if (start >= node.end) low = mid + 1;
+      else return find(node.children, node);
     }
-  };
-  walk(parseShared(source).nodes, null);
+  }
+  const found = find(parseShared(source).nodes, null);
   if (!found) throw Error('Выберите элемент заново');
   return found;
 }
@@ -31,7 +34,7 @@ const WRAPPER = 'component Clipboard { Frame { ';
 // one of the layout containers, and a container is the only thing that can take a new child.
 export const holdsChildren = node =>
   containerTypes.has(node.type) || ['Scroll', 'Modal'].includes(node.type);
-function patch(source, node, props) {
+function propertyChanges(source, node, props) {
   const changes = [];
   let added = '';
   for (const [key, value] of Object.entries(props)) {
@@ -43,9 +46,24 @@ function patch(source, node, props) {
     const at = source.indexOf('{', node.start) + 1;
     changes.push({ from: at, to: at, insert: added });
   }
+  return changes;
+}
+function patch(source, node, props) {
+  const changes = propertyChanges(source, node, props);
+  // Ranges are document offsets. Only copy the text of this control, even when
+  // hundreds of replacements are being prepared against the same document.
+  const { start, end } = node;
+  let insert = source.slice(start, end);
   for (const c of changes.sort((a, b) => b.from - a.from))
-    source = source.slice(0, c.from) + c.insert + source.slice(c.to);
-  return source;
+    insert = insert.slice(0, c.from - start) + c.insert + insert.slice(c.to - start);
+  return { from: start, to: end, insert, start };
+}
+function applyEdit(source, edit) {
+  return source.slice(0, edit.from) + edit.insert + source.slice(edit.to);
+}
+function checkedEdit(source, edit) {
+  parseShared(applyEdit(source, edit));
+  return edit;
 }
 // A move writes a coordinate, so it is possible only where the container reads one. A container
 // with tracks places its children in cells instead, and a bare Grid or a Stack gives a written `x`
@@ -57,7 +75,9 @@ export function moveBlock(node, parent, cell) {
     return `В ${parent.type} положение задаёт раскладка: перенос недоступен`;
   return null;
 }
-export function moveElement(source, start, dx, dy, cell, origin = [0, 0]) {
+// Build one replacement against the original coordinates. A drag, alignment or
+// duplication validates the combined result once, after every member has moved.
+export function moveReplacement(source, start, dx, dy, cell, origin = [0, 0]) {
   const { node, parent } = locateElement(source, start);
   const block = moveBlock(node, parent, cell);
   if (block) throw Error(block);
@@ -75,14 +95,10 @@ export function moveElement(source, start, dx, dy, cell, origin = [0, 0]) {
       y: Math.max(0, Math.round(((node.props.y ?? origin[1]) + dy) * 10) / 10),
     };
   }
-  const next = patch(source, node, props);
-  parse(next);
-  return {
-    from: node.start,
-    to: node.end,
-    insert: next.slice(node.start, node.end + next.length - source.length),
-    start: node.start,
-  };
+  return patch(source, node, props);
+}
+export function moveElement(source, start, dx, dy, cell, origin = [0, 0]) {
+  return checkedEdit(source, moveReplacement(source, start, dx, dy, cell, origin));
 }
 // A size is editable only where the layout takes it from the control itself: an expression or
 // a flex weight is code the designer wrote on purpose, and a Grid child is sized by its tracks.
@@ -125,14 +141,7 @@ export function resizeElement(source, start, edges, bounds, origin = [0, 0]) {
         rounded((node.props[coordinate] ?? origin[at]) + edges[leading]),
       );
   }
-  const next = patch(source, node, props);
-  parse(next);
-  return {
-    from: node.start,
-    to: node.end,
-    insert: next.slice(node.start, node.end + next.length - source.length),
-    start: node.start,
-  };
+  return checkedEdit(source, patch(source, node, props));
 }
 const PAD_SIDES = { top: 0, right: 1, bottom: 2, left: 3 };
 // Padding handles appear on layout containers and controls whose padding is not bound to code.
@@ -195,14 +204,7 @@ export function editPadding(source, start, side, delta, uniform = false) {
     const val = t === r && r === b && b === l ? t : t === b && r === l ? [t, r] : [t, r, b, l];
     props = { padding: val };
   }
-  const next = patch(source, node, props);
-  parse(next);
-  return {
-    from: node.start,
-    to: node.end,
-    insert: next.slice(node.start, node.end + next.length - source.length),
-    start: node.start,
-  };
+  return checkedEdit(source, patch(source, node, props));
 }
 export function removeElement(source, start) {
   const { node, parent } = locateElement(source, start);
@@ -216,7 +218,8 @@ export function copyElement(source, start) {
   return source.slice(node.start, node.end);
 }
 export function insertElement(source, start, text, multiple = false, side = 'auto') {
-  const parsed = parse(WRAPPER + text + ' } }').nodes[0].children;
+  const wrapped = WRAPPER + text + ' } }';
+  const parsed = parse(wrapped).nodes[0].children;
   if (
     !parsed.length ||
     (!multiple && parsed.length !== 1) ||
@@ -224,54 +227,63 @@ export function insertElement(source, start, text, multiple = false, side = 'aut
   )
     throw Error('Вставьте один контрол Forma');
   const { node, parent } = locateElement(source, start);
-  if (side === 'inside' && !holdsChildren(node))
+  if ((side === 'inside' || side === 'first') && !holdsChildren(node))
     throw Error('Внутрь можно добавить только контейнер');
   if (side === 'after' && !parent) throw Error('У корневого контейнера нет соседа');
   // `auto` stays the paste rule, where only a real parent can take the node: duplicating a Row
   // must not put the copy inside it. The palette states the intent instead, so adding into a
-  // Row never turns into adding next to the Row.
+  // Row never turns into adding next to the Row. `first` is the palette's "insert before the
+  // selected child" slot: the marker is the child, and the node goes to the top of its container.
   const container =
     side === 'after'
       ? null
-      : side === 'inside'
+      : side === 'inside' || side === 'first'
         ? node
         : ['Frame', 'Scroll', 'Modal'].includes(node.type)
           ? node
           : parent;
   if (!container && side !== 'after') throw Error('Выберите контейнер');
   const keys = new Set();
-  const walk = nodes => {
+  function collectKeys(nodes) {
     for (const n of nodes) {
       if (typeof n.props.key === 'string') keys.add(n.props.key);
-      walk(n.children);
+      collectKeys(n.children);
     }
-  };
-  walk(parseShared(source).nodes);
-  // Rename copied keys without changing labels, bindings or comments.
-  let wrapped = WRAPPER + text + ' } }';
-  const all = [];
-  const collect = ns => {
-    for (const n of ns) {
-      all.push(n);
-      collect(n.children);
-    }
-  };
-  collect(parsed);
-  for (const n of all.reverse()) {
-    if (typeof n.props.key !== 'string') continue;
+  }
+  collectKeys(parseShared(source).nodes);
+  // Reserve colliding keys in the same reverse document order as a paste.
+  // Only the key literals move, so even nested renames use disjoint ranges.
+  const renames = [];
+  function rename(n) {
+    for (let i = n.children.length - 1; i >= 0; i--) rename(n.children[i]);
+    if (typeof n.props.key !== 'string') return;
     let key = n.props.key;
     let i = 2;
     while (keys.has(key)) key = n.props.key + '_' + i++;
     keys.add(key);
-    wrapped = patch(wrapped, n, { key });
+    // A key that already reads back unchanged is not re-emitted: some nodes carry a structural key
+    // the markup never spelled (`slot header {}` lowers to a presenter keyed `header`), and writing
+    // it into the block would make the inserted markup invalid.
+    if (key !== n.props.key) renames.push(...propertyChanges(wrapped, n, { key }));
   }
-  return spliceInto(source, node, parent, container, wrapped.slice(WRAPPER.length, -4));
+  for (let i = parsed.length - 1; i >= 0; i--) rename(parsed[i]);
+  const starts = parsed.map(n => n.start);
+  const renamed = composeEdits(wrapped, renames, starts);
+  return spliceInto(
+    source,
+    node,
+    parent,
+    container,
+    renamed ? applyEdit(wrapped, renamed).slice(WRAPPER.length, -4) : text,
+    side === 'first',
+    (renamed?.starts ?? starts).map(offset => offset - WRAPPER.length),
+  );
 }
 // Splice a finished node text into the block the caller picked: `container` is the node that gains
 // the child, and a null one means the marker node's own next sibling. The text arrives complete, so
 // this only decides where it goes and how it is indented — which is also all a move between two
 // containers needs once its own text has been cut out of the block it left.
-function spliceInto(source, node, parent, container, text) {
+function spliceInto(source, node, parent, container, text, first = false, offsets = [0]) {
   const at = container === node ? container.end - 1 : node.end;
   // A new node takes the indentation of the block it joins instead of landing at column 0.
   // A copy keeps the column its own line had, so its closing brace shows what to strip.
@@ -288,6 +300,29 @@ function spliceInto(source, node, parent, container, text) {
       line.trim() ? (index ? indent + line.slice(base.length) : indent + line) : '',
     )
     .join('\n');
+  function finish(from, to, insert) {
+    const start = from + insert.match(/^\s*/)[0].length;
+    return checkedEdit(source, {
+      from,
+      to,
+      insert,
+      start,
+      starts: offsets.map(offset => start + offset),
+    });
+  }
+  // The first slot sits above the container's first child: a child that owns its line says where,
+  // and an inline or empty container opens a line right after its brace like the designer does.
+  if (container === node && first) {
+    const child = siblings[0];
+    const open = source.indexOf('{', node.start);
+    if (open < 0 || (child && open > child.start))
+      throw Error('У контейнера не найдено открывающей скобки');
+    const childLine = child ? source.lastIndexOf('\n', child.start - 1) + 1 : -1;
+    const ownsLine = child ? /^[ \t]*$/.test(source.slice(childLine, child.start)) : false;
+    const fromFirst = ownsLine ? childLine : open + 1;
+    const insertFirst = ownsLine ? body + '\n' : '\n' + body + '\n' + column(node.start);
+    return finish(fromFirst, fromFirst, insertFirst);
+  }
   const pad = container === node ? column(at) : '';
   let from = at,
     insert;
@@ -305,17 +340,7 @@ function spliceInto(source, node, parent, container, text) {
     const head = /^\s/.test(source[at - 1]) ? '' : ' ';
     insert = head + body.trim() + ' ';
   }
-  const put = from + insert.match(/^\s*/)[0].length;
-  const next = source.slice(0, from) + insert + source.slice(at);
-  parse(next);
-  const inserted = parse(WRAPPER + text + ' } }').nodes[0].children;
-  return {
-    from,
-    to: at,
-    insert,
-    start: put,
-    starts: inserted.map(n => put + n.start - WRAPPER.length),
-  };
+  return finish(from, at, insert);
 }
 export function gridCell(grid, x, y) {
   const track = (sizes, value, gap) => {
@@ -345,7 +370,7 @@ export function reorderElement(source, start, direction) {
     b = source.slice(last.start, last.end);
   const insert = b + gap + a;
   const next = source.slice(0, first.start) + insert + source.slice(last.end);
-  parse(next);
+  parseShared(next);
   return {
     from: first.start,
     to: last.end,
@@ -376,7 +401,7 @@ export function moveAmongSiblings(source, start, targetStart, side) {
     last = siblings.at(-1).end;
   if (block === source.slice(first, last)) return null;
   const next = source.slice(0, first) + block + source.slice(last);
-  parse(next);
+  parseShared(next);
   // The moved block starts where its own text begins inside the rewritten sibling run.
   let offset = 0;
   for (let slot = 0; slot < order.indexOf(from); slot++)
@@ -386,10 +411,8 @@ export function moveAmongSiblings(source, start, targetStart, side) {
 // The point a container reads its child by, written into the text that is about to join it. A
 // coordinate the designer bound to an expression stays theirs: a drop must not overwrite code with
 // the number the canvas happened to measure.
-function rewriteCoords(text, coords) {
-  const boxed = WRAPPER + text + ' } }',
-    node = parse(boxed).nodes[0].children[0],
-    props = {};
+function rewriteCoords(source, node, coords) {
+  const props = {};
   for (const [key, axis] of [
     ['x', 0],
     ['y', 1],
@@ -398,7 +421,7 @@ function rewriteCoords(text, coords) {
     if (value === undefined || typeof value === 'number')
       props[key] = Math.max(0, Math.round(coords[axis] * 10) / 10);
   }
-  return patch(boxed, node, props).slice(WRAPPER.length, -4);
+  return patch(source, node, props).insert;
 }
 // A control that leaves one container for another travels as its own text: cut out of the sibling
 // run it stood in, then spliced into the block it joins, where it takes that block's indentation.
@@ -419,9 +442,7 @@ export function moveIntoContainer(source, start, targetStart, coords = null) {
   }
   // The cut takes the whitespace that held the node off its block too, so the run it leaves has no
   // gap where the control used to stand — and it stops at the parent's own brace.
-  const moved = coords
-    ? rewriteCoords(source.slice(node.start, node.end), coords)
-    : source.slice(node.start, node.end);
+  const moved = coords ? rewriteCoords(source, node, coords) : source.slice(node.start, node.end);
   let cut = node.start;
   const open = source.indexOf('{', parent.start) + 1;
   while (cut > open && /\s/.test(source[cut - 1])) cut--;
@@ -432,7 +453,6 @@ export function moveIntoContainer(source, start, targetStart, coords = null) {
   const change = spliceInto(before, holder.node, holder.parent, holder.node, moved);
   const next = before.slice(0, change.from) + change.insert + before.slice(change.to);
   if (next === source) return null;
-  parse(next);
   // Both edits are reported as one transaction: the smallest span whose replacement turns the source
   // into the result, which is what keeps the editor's own selection offsets meaningful.
   let from = 0;
@@ -465,10 +485,7 @@ export function groupElements(source, starts, box = null, coords = null) {
   const picked = ordered.map(start => locateElement(source, start));
   const [{ parent }] = picked;
   if (!parent) throw Error('Группируйте дочерние контролы');
-  // Each call parses the document again, so it is the parent's place in the text that says whether the
-  // selection is one sibling run rather than a look-alike container elsewhere on the page.
-  if (picked.some(p => p.parent?.start !== parent.start))
-    throw Error('Группируйте контролы одного контейнера');
+  if (picked.some(p => p.parent !== parent)) throw Error('Группируйте контролы одного контейнера');
   if (picked.some(p => ['Scroll', 'Modal'].includes(p.node.type)))
     throw Error('Скроллящийся лист не группуют');
   if (hasTracks(parent)) throw Error('В Grid группировка недоступна: положение задают ячейки');
@@ -493,7 +510,8 @@ export function groupElements(source, starts, box = null, coords = null) {
   const children = picked
     .map(({ node }) =>
       rewriteCoords(
-        source.slice(node.start, node.end),
+        source,
+        node,
         coords.get(node.start).map((value, axis) => value - box[axis]),
       ),
     )
@@ -517,52 +535,67 @@ export function groupElements(source, starts, box = null, coords = null) {
   ].join('\n');
   // The first member's own span becomes the container and the rest leave the block they stood in,
   // taking the whitespace that held them off it, which is what keeps the siblings' lines intact.
-  const change = editElements(source, ordered, start => {
-    if (start === first.start)
+  const open = source.indexOf('{', parent.start) + 1;
+  const changes = picked.map(({ node }) => {
+    if (node === first)
       return { from: first.start, to: first.end, insert: text, start: first.start };
-    const { node } = locateElement(source, start);
     let cut = node.start;
-    const open = source.indexOf('{', parent.start) + 1;
     while (cut > open && /\s/.test(source[cut - 1])) cut--;
     return { from: cut, to: node.end, insert: '', start: cut };
   });
-  if (!change) return null;
-  // The new container is what the designer now holds: one selection, so the panels and the undo
-  // identity both describe the group rather than the members it swallowed.
-  return { ...change, start: first.start, starts: [first.start] };
+  return mergeEdits(source, changes);
 }
-// Merge independent source edits into one editor transaction, preserving selection offsets.
 export function editElements(source, starts, operation) {
   const ordered = [...new Set(starts)].sort((a, b) => a - b);
-  const changes = ordered
-    .map(start => operation(start))
-    .filter(Boolean)
-    .sort((a, b) => a.from - b.from);
-  if (!changes.length) return null;
-  for (let i = 1; i < changes.length; i++)
-    if (changes[i].from < changes[i - 1].to) throw Error('Выбирайте элементы одного уровня');
-  let next = source;
-  for (const c of [...changes].reverse())
-    next = next.slice(0, c.from) + c.insert + next.slice(c.to);
-  const from = changes[0].from,
-    to = changes.at(-1).to,
-    shift = changes.reduce((sum, c) => sum + c.insert.length - (c.to - c.from), 0);
-  const selected = changes
-    .filter(c => c.insert.length)
-    .map(
-      c =>
-        c.start +
-        changes
-          .filter(p => p.to <= c.from)
-          .reduce((sum, p) => sum + p.insert.length - (p.to - p.from), 0),
-    );
-  parse(next);
+  return mergeEdits(source, ordered.map(start => operation(start)).filter(Boolean));
+}
+// Merge independent edits into a single validated transaction. Element edits
+// select the inserted nodes. Property edits keep the given controls selected.
+export function mergeEdits(source, edits, selection = null) {
+  const edit = composeEdits(source, edits, selection);
+  return edit && checkedEdit(source, edit);
+}
+// A clipboard fragment is only part of a document. Its enclosing paste
+// validates the completed source after placing and indenting the fragment.
+function composeEdits(source, edits, selection) {
+  if (!edits.length) return null;
+  const changes = [...edits].sort((a, b) => a.from - b.from);
+  const from = changes[0].from;
+  const pieces = [];
+  let to = from;
+  for (const change of changes) {
+    if (change.from < to) throw Error('Выбирайте элементы одного уровня');
+    pieces.push(source.slice(to, change.from), change.insert);
+    to = change.to;
+  }
+  // Both ends are ordered for disjoint ranges. An insertion exactly at a
+  // boundary shifts the selection there as well. Query only in source order.
+  let passed = 0,
+    shift = 0;
+  function shiftAt(offset) {
+    while (passed < changes.length && changes[passed].to <= offset) {
+      const prior = changes[passed++];
+      shift += prior.insert.length - (prior.to - prior.from);
+    }
+    return shift;
+  }
+  const starts = [];
+  if (selection) {
+    // A parent can declare the property after a child. Relocate by the node
+    // offsets, independently of property order, then restore selection order.
+    const targets = selection.map((start, index) => ({ start, index }));
+    for (const { start, index } of targets.sort((a, b) => a.start - b.start))
+      starts[index] = start + shiftAt(start);
+  } else {
+    for (const change of changes)
+      if (change.insert.length) starts.push(change.start + shiftAt(change.from));
+  }
   return {
     from,
     to,
-    insert: next.slice(from, to + shift),
-    starts: selected,
-    start: selected[0] ?? changes[0].start,
+    insert: pieces.join(''),
+    starts,
+    start: selection ? changes[0].start : (starts[0] ?? changes[0].start),
   };
 }
 export function copyElements(source, starts) {
@@ -647,7 +680,7 @@ export function extractElement(source, start, componentName) {
       : `${name} { }`;
   }
   const next = source.slice(0, node.start) + instanceText + source.slice(node.end);
-  parse(next);
+  parseShared(next);
   return {
     from: node.start,
     to: node.end,

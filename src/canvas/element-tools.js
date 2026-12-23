@@ -6,7 +6,7 @@ import {
   insertElements,
   insertElement,
   removeElement,
-  moveElement,
+  moveReplacement,
   locateElement,
   gridCell,
   reorderElement,
@@ -595,24 +595,18 @@ export function createElementTools({
       : controlCss(locateElement(c.source, start).node, null, c.state);
   }
   function moves(c, entries) {
-    return editElements(
-      c.source,
-      entries.map(e => e.start),
-      start => {
-        const e = entries.find(e => e.start === start),
-          item = items(c, [start])[0];
-        const cell =
-          e.cell ??
-          (c.grid
-            ? gridCell(
-                c.grid,
-                item.bounds[0] + e.dx + item.bounds[2] / 2,
-                item.bounds[1] + e.dy + item.bounds[3] / 2,
-              )
-            : null);
-        return moveElement(c.source, start, e.dx, e.dy, cell, origin(c, item));
-      },
-    );
+    const byStart = new Map();
+    for (const entry of entries) if (!byStart.has(entry.start)) byStart.set(entry.start, entry);
+    return editElements(c.source, byStart.keys(), start => {
+      const { dx, dy, cell } = byStart.get(start);
+      const bounds = boxOf(c, start);
+      const target =
+        cell ??
+        (c.grid
+          ? gridCell(c.grid, bounds[0] + dx + bounds[2] / 2, bounds[1] + dy + bounds[3] / 2)
+          : null);
+      return moveReplacement(c.source, start, dx, dy, target, origin(c, { start, bounds }));
+    });
   }
   function run(action, text) {
     try {
@@ -657,7 +651,7 @@ export function createElementTools({
             // An offset is measured from the box the scene drew, so a node the page keeps but never paints
             // gets its duplicate where it stands rather than at a position nobody chose.
             const moved = item
-              ? moveElement(c.source, start, 16, 16, null, origin(c, item))
+              ? moveReplacement(c.source, start, 16, 16, null, origin(c, item))
               : { insert: copyElement(c.source, start) };
             return { start: n.start, text: moved.insert };
           });

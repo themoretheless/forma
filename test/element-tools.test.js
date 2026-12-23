@@ -964,6 +964,46 @@ const pick = (t, ...keys) => {
   t.treeSelect(list[0]);
   t.tools.setSelection(list);
 };
+test('one nudge shifts all selection offsets and a duplicate keeps source order', () => {
+  const t = setup(
+    "component Test { Frame { Button { key: 'a'; x:9; } Button { key: 'b'; x:99; y:0; } } }",
+  );
+  pick(t, 'b', 'a');
+  window.emit('keydown', { target: t.viewport, key: 'ArrowRight' });
+  const children = () => parse(t.source()).nodes[0].children;
+  assert.equal(t.commits.length, 1);
+  assert.deepEqual(
+    t.tools.selection(),
+    children().map(n => n.start),
+  );
+  pick(t, 'b', 'a');
+  menuRun(t, 'duplicate');
+  assert.deepEqual(t.errors, []);
+  assert.equal(t.commits.length, 2);
+  assert.deepEqual(
+    children().map(n => [n.props.key, n.props.x, n.props.y]),
+    [
+      ['a', 10, 0],
+      ['b', 100, 0],
+      ['a_2', 26, 16],
+      ['b_2', 116, 16],
+    ],
+  );
+  assert.deepEqual(
+    t.tools.selection(),
+    children()
+      .slice(2)
+      .map(n => n.start),
+  );
+});
+test('overlapping parent and child moves leave the document untouched', () => {
+  const t = setup(groupPanels);
+  pick(t, 'a', 'in');
+  window.emit('keydown', { target: t.viewport, key: 'ArrowRight' });
+  assert.equal(t.commits.length, 0);
+  assert.equal(t.source(), groupPanels);
+  assert.match(t.errors[0], /одного уровня/);
+});
 test('aligning a group that holds a panel moves the panel by its own edge', () => {
   const t = setup(groupPanels);
   // The panel covers 100,20 to 300,140 and its only button paints 140,30 to 180,50, so measuring the

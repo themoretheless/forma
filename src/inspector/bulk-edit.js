@@ -1,7 +1,7 @@
 // @ts-check
 import { classify, literalValue } from './property-inspector.js';
-import { sourceNode, propertyEdit } from '../compiler/property-edit.js';
-import { editElements } from '../compiler/element-edit.js';
+import { sourceNodes, propertyReplacement } from '../compiler/property-edit.js';
+import { mergeEdits } from '../compiler/element-edit.js';
 
 // The batch is addressed by the offsets the selection holds, so a row has to describe the same thing
 // in every one of the controls: a name only some of them declare, or one they declare in different
@@ -9,7 +9,7 @@ import { editElements } from '../compiler/element-edit.js';
 // value to write, so it gets no row.
 export function sharedFields(source, starts) {
   if (starts.length < 2) return [];
-  const origins = starts.map(start => sourceNode(source, start));
+  const origins = sourceNodes(source, starts);
   if (origins.some(origin => !origin)) return [];
   const firstKeys = Object.keys(origins[0].props).filter(key => {
     if (key === 'key') return false;
@@ -37,19 +37,15 @@ export function sharedFields(source, starts) {
   }
   return fields;
 }
-// One write to every control of the batch, merged into the single transaction the editor undoes as one
-// step. A property write never takes a control out of the file, so each of them only moves by the text
-// the earlier controls grew or shrank by: the batch reports those offsets in the order the selection
-// handed them over, which is what lets the host point at the same controls again.
+// The inspector keeps the original selection order, including the primary control.
 export function sharedEdit(source, starts, key, value) {
-  const edits = starts.map(start => ({ start, ...propertyEdit(source, start, key, value) }));
-  const change = editElements(source, starts, start => edits.find(edit => edit.start === start));
-  if (!change) return null;
-  const shift = start =>
-    edits
-      .filter(edit => edit.from < start)
-      .reduce((sum, edit) => sum + edit.insert.length - (edit.to - edit.from), 0);
-  return { ...change, starts: starts.map(start => start + shift(start)) };
+  if (!starts.length) return null;
+  const nodes = sourceNodes(source, [...new Set(starts)]);
+  const edits = nodes.map(node => ({
+    ...propertyReplacement(node, key, value),
+    start: node.start,
+  }));
+  return mergeEdits(source, edits, starts);
 }
 /** @param {{ container: HTMLElement, commit: (change: any) => void, onError?: (msg: string) => void }} options */
 export function createBulkEditor({ container, commit, onError = _msg => {} }) {
