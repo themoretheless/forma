@@ -30,6 +30,7 @@ impl Runtime {
         next.geometry_revision = self.geometry_revision.wrapping_add(1);
         next.layout_revision = self.layout_revision.wrapping_add(1);
         next.composition_revision = self.composition_revision.wrapping_add(1);
+        next.private_input_keys = self.private_input_keys;
         *self = next;
         Ok(())
     }
@@ -72,6 +73,7 @@ impl Runtime {
         next.geometry_revision = self.geometry_revision.wrapping_add(1);
         next.layout_revision = self.layout_revision.wrapping_add(1);
         next.composition_revision = self.composition_revision.wrapping_add(1);
+        next.private_input_keys = self.private_input_keys;
         *self = next;
         Ok(())
     }
@@ -221,6 +223,7 @@ impl Runtime {
         next.geometry_revision = self.geometry_revision.wrapping_add(1);
         next.layout_revision = self.layout_revision.wrapping_add(1);
         next.composition_revision = self.composition_revision.wrapping_add(1);
+        next.private_input_keys = self.private_input_keys;
         *self = next;
         Ok(())
     }
@@ -474,6 +477,7 @@ impl Runtime {
             scene,
             controls,
             nodes,
+            private_input_keys: &[],
             focused: None,
             captured: None,
             last_event: None,
@@ -617,6 +621,7 @@ impl Runtime {
         {
             next.svet_document = self.svet_document.take();
         }
+        next.private_input_keys = self.private_input_keys;
         *self = next;
         Ok(DirtyFlags::ALL)
     }

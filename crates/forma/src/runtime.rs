@@ -145,6 +145,7 @@ pub struct Runtime {
     range_values: Vec<Option<f32>>,
     binding_widget_baseline: RefCell<std::collections::BTreeMap<usize, BindingWidgetValue>>,
     nodes: Vec<Node>,
+    private_input_keys: &'static [&'static str],
     focused: Option<usize>,
     captured: Option<usize>,
     last_event: Option<usize>,

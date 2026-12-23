@@ -81,6 +81,12 @@ fn serialize_a11y_bounds<S: serde::Serializer>(
 }
 
 impl Runtime {
+    /// Hide values and selection ranges from accessibility clients for these
+    /// input keys. Labels and keyboard focus remain available across reloads.
+    pub fn set_private_input_keys(&mut self, keys: &'static [&'static str]) {
+        self.private_input_keys = keys;
+    }
+
     /// Builds an AccessKit-compatible semantic accessibility tree for native and Web assistive technologies.
     pub fn accessibility_tree(&self) -> A11yTree {
         let mut a11y_nodes = Vec::with_capacity(self.nodes.len());
@@ -226,7 +232,12 @@ impl Runtime {
                     if self.control_editable(idx) {
                         label = self.control_input_label(idx);
                     }
-                    let value = if self.control_editable(idx) {
+                    let key = self.controls[idx].key();
+                    let private = self.control_editable(idx)
+                        && self.private_input_keys.contains(&key.as_str());
+                    let value = if private {
+                        None
+                    } else if self.control_editable(idx) {
                         Some(self.text_value(idx))
                     } else if let Some(range) = range.filter(|range| range.has_scale()) {
                         Some(format!("{}", range.scaled_value()))
@@ -246,7 +257,10 @@ impl Runtime {
                         match role {
                             A11yRole::Button => actions.extend(["focus", "click"]),
                             A11yRole::TextInput => {
-                                actions.extend(["focus", "set_text_selection"]);
+                                actions.push("focus");
+                                if !private {
+                                    actions.push("set_text_selection");
+                                }
                                 if !self.control_readonly(idx) {
                                     actions.push("set_value");
                                 }
@@ -262,7 +276,7 @@ impl Runtime {
                         parent: node.parent,
                         children: Vec::new(),
                         role,
-                        key: self.controls[idx].key(),
+                        key,
                         label,
                         value,
                         numeric_value,
@@ -271,10 +285,13 @@ impl Runtime {
                         focused,
                         disabled,
                         multiline: self.control_multiline(idx),
-                        selection_utf16: self.editors[idx].as_ref().map(|editor| {
-                            [editor.model.anchor(), editor.model.caret()]
-                                .map(|at| editor.model.value()[..at].encode_utf16().count() as u32)
-                        }),
+                        selection_utf16: self.editors[idx].as_ref().filter(|_| !private).map(
+                            |editor| {
+                                [editor.model.anchor(), editor.model.caret()].map(|at| {
+                                    editor.model.value()[..at].encode_utf16().count() as u32
+                                })
+                            },
+                        ),
                         read_only: self.control_readonly(idx),
                         modal_blocked: blocked,
                         live: self.controls[idx].template.live,
