@@ -64,6 +64,11 @@ export function mountEditor(textarea, { getProject = () => ({ files: {}, path: n
   const languageConfig = new Compartment();
   // The editor's text and selection are announced to the page through the hidden textarea, the way
   // a native field would: one `input` per batch of document changes, one `keyup` per selection move.
+  function announceInput() {
+    if (!inputQueued) return;
+    inputQueued = false;
+    textarea.dispatchEvent(new Event('input'));
+  }
   function changed(docChanged, selectionSet) {
     if (docChanged) {
       cachedText = null;
@@ -71,10 +76,7 @@ export function mountEditor(textarea, { getProject = () => ({ files: {}, path: n
         currentHighlight = '';
         if (!inputQueued) {
           inputQueued = true;
-          queueMicrotask(() => {
-            inputQueued = false;
-            textarea.dispatchEvent(new Event('input'));
-          });
+          queueMicrotask(announceInput);
         }
       }
     }
@@ -277,10 +279,14 @@ export function mountEditor(textarea, { getProject = () => ({ files: {}, path: n
       return { line: line.number, column: from - line.from + 1 };
     },
     undo() {
-      return undo(target());
+      const done = undo(target());
+      announceInput();
+      return done;
     },
     redo() {
-      return redo(target());
+      const done = redo(target());
+      announceInput();
+      return done;
     },
     edit(change) {
       dispatch({
@@ -288,6 +294,8 @@ export function mountEditor(textarea, { getProject = () => ({ files: {}, path: n
         userEvent: 'input.inspector',
         annotations: isolateHistory.of('full'),
       });
+      // The caller goes on to compile this very text, as after `undo` and `redo` above.
+      announceInput();
     },
     setLanguage(path) {
       pendingPath = path;

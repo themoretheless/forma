@@ -219,6 +219,14 @@ export function createDesignCommands(studio, helpers) {
       if (!input) throw Error('Свойство недоступно для правки: включите исходный вид');
       input.value = String(args.value);
       input.onchange();
+      // The row reports a refused value to a person; the caller of a command needs the same text.
+      // The source is unchanged and valid, so the refusal must not block the commands after it.
+      if (input.validationMessage) {
+        studio.error = '';
+        studio.output();
+        throw Error(input.validationMessage);
+      }
+      studio.flushCompile?.();
       return snapshot();
     },
     // The component header had no command: `component_property` edits a control's property, so an

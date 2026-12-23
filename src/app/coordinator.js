@@ -5,11 +5,17 @@ import { parse } from '../compiler/language.js';
 import { countLines } from '../shared/text.js';
 
 /** Coordinates cross-panel file opening, control selection, and source commits. */
-export function createStudioCoordinator({ $, appState, ports, documentObj = document }) {
+export function createStudioCoordinator({
+  $,
+  appState,
+  compileQueue,
+  ports,
+  documentObj = document,
+}) {
   function resetProjectEditing() {
     clearTimeout(appState.saveTimer);
-    clearTimeout(appState.compileTimer);
-    appState.saveTimer = appState.compileTimer = undefined;
+    appState.saveTimer = undefined;
+    compileQueue.cancel();
     setDesignData({});
     ports.editor()?.codeEditor?.resetProject();
     ports.devBridge()?.revokeTrust?.();
@@ -140,7 +146,8 @@ export function createStudioCoordinator({ $, appState, ports, documentObj = docu
     parse(previous.slice(0, source.from) + insert + previous.slice(source.to));
     if (appState.active !== source.file) open(source.file);
     ports.editor().codeEditor.edit({ from: source.from, to: source.to, insert });
-    ports.preview().compile();
+    compileQueue.soon();
+    compileQueue.flush();
   }
 
   return {

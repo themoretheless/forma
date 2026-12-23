@@ -5,7 +5,7 @@
 // websocket protocol live inside the editor module.
 //
 // studio: {anchor, log, showEvents, compiled, files, designReferences, setDesignData, compile,
-//          setError, persist, ideCommand, showNativeInspection}
+//          setError, persist, ideCommand, showNativeInspection, nativeStatus}
 // env:    browser services, injectable so the request lifecycle is testable without a browser.
 import { createProjectTrust } from '../shared/project-trust.js';
 
@@ -165,6 +165,12 @@ export function mountDevBridge(hot, studio, env = globalThis) {
     }
   };
 
+  const disconnected = () => {
+    cancelDesignRequest();
+    // Until the server answers the next hello, the window may be open or not.
+    studio.nativeStatus?.(null);
+  };
+
   const registered = [
     studio.registerCommand?.('design:refresh', {
       label: 'Данные дизайна',
@@ -190,7 +196,8 @@ export function mountDevBridge(hot, studio, env = globalThis) {
 
   studio.anchor.before(refreshDesign, runApp, runRust, stopRust);
   const subscriptions = [
-    ['vite:ws:disconnect', cancelDesignRequest],
+    ['vite:ws:disconnect', disconnected],
+    ['forma:vector-status', data => studio.nativeStatus?.(data?.status ?? null)],
     ['forma:design-data-result', receiveDesignData],
     ['forma:rust-output', rustOutput],
     ['forma:command', handle],

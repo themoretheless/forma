@@ -1,5 +1,6 @@
 // @ts-check
 import { parse, resolve } from '../compiler/language.js';
+import { nativeWindowOpen } from '../shared/native-window.js';
 import { TRUST_REQUIRED } from '../shared/project-trust.js';
 
 export function createRuntimeCommands(studio, helpers) {
@@ -26,11 +27,13 @@ export function createRuntimeCommands(studio, helpers) {
       } else if (error || !compiled) {
         throw Error('Исправьте разметку');
       }
-      studio.nativeSource = {
-        entry,
-        source: files[entry],
-        nodes: structuredClone(compiled?.nodes ?? []),
-      };
+      // A second launch is refused by the server, so the open window keeps its own scene.
+      if (!nativeWindowOpen(studio.nativeWindow))
+        studio.nativeSource = {
+          entry,
+          source: files[entry],
+          nodes: structuredClone(compiled?.nodes ?? []),
+        };
       const backend = args.backend ?? studio.backend,
         platform = args.platform ?? studio.platform;
       hot.send('forma:vector-run', {

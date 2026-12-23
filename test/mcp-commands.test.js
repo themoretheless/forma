@@ -177,3 +177,24 @@ test('opencli.json exposes OpenCLI 0.1 metadata for every Studio and Runtime com
     assert.ok(names.includes(required), `missing OpenCLI command ${required}`);
   }
 });
+
+test('a command that reads the view pays the owed compile first; a file write does not', () => {
+  const studio = facadeStudio();
+  let owed = true;
+  studio.flushCompile = () => {
+    if (owed) studio.compiled.nodes = [{ start: 40, type: 'Frame', children: [] }];
+    owed = false;
+  };
+  const run = createIdeCommands(studio);
+  run('file_read', { path: 'ui/Demo.ui' });
+  assert.equal(owed, true);
+  assert.equal(run('component_tree').nodes[0].start, 40);
+  assert.equal(owed, false);
+});
+
+test('events_clear answers with the state after the owed compile', () => {
+  const studio = facadeStudio();
+  studio.output = () => {};
+  studio.flushCompile = () => (studio.error = 'Parse error');
+  assert.equal(createIdeCommands(studio)('events_clear').error, 'Parse error');
+});

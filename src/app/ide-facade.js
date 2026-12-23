@@ -12,6 +12,7 @@ export function attachStudioBridges({
   appState,
   commands,
   coordinator,
+  compileQueue,
   services,
   liveSource,
   documentObj = document,
@@ -96,6 +97,9 @@ export function attachStudioBridges({
     set nativeSource(v) {
       appState.nativeSource = v;
     },
+    get nativeWindow() {
+      return appState.nativeWindow;
+    },
     get compiled() {
       return appState.compiled;
     },
@@ -104,6 +108,9 @@ export function attachStudioBridges({
     },
     get error() {
       return appState.error;
+    },
+    set error(message) {
+      appState.error = message;
     },
     get mode() {
       return appState.mode;
@@ -148,6 +155,7 @@ export function attachStudioBridges({
     persist: workspace.persist,
     persistView: () => appState.persistView(),
     compile: preview.compile,
+    flushCompile: compileQueue.flush,
     render: preview.render,
     renderTabs: preview.renderTabs,
     renderSplit: preview.renderSplit,
@@ -175,6 +183,7 @@ export function attachStudioBridges({
         ideCommand,
         registerCommand: (id, spec) => commands.register(id, spec),
         showNativeInspection: inspector.showNativeInspection,
+        nativeStatus: preview.nativeStatus,
         get compiled() {
           return appState.compiled;
         },

@@ -375,3 +375,24 @@ test('component_declarations_read reports the header of the entry or of a named 
   );
   assert.throws(() => commands.component_declarations_read({ path: 'ui/Nope.ui' }), /No file/);
 });
+
+test('component_property reports the text a refused row shows and answers after the compile', () => {
+  const calls = [];
+  const input = { value: '', validationMessage: '', onchange: () => calls.push('change') };
+  const { commands, studio } = studioWith({
+    propertyInput: () => input,
+    output() {},
+    flushCompile: () => calls.push('compile'),
+  });
+  const args = { start: FIRST, property: 'text', value: 'z', expectedContent: SOURCE };
+  assert.equal(commands.component_property(args), 'snapshot');
+  assert.deepEqual(calls, ['change', 'compile']);
+  input.onchange = () => {
+    input.validationMessage = 'Недопустимое значение';
+    studio.error = input.validationMessage;
+  };
+  assert.throws(() => commands.component_property(args), /Недопустимое значение/);
+  assert.equal(studio.error, '', 'the file is still valid, so a retry must be possible');
+  input.onchange = () => (input.validationMessage = '');
+  assert.equal(commands.component_property(args), 'snapshot');
+});

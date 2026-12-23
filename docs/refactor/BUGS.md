@@ -116,3 +116,14 @@
 | C-4 | `crates/compute-core/src/{buffer.rs, reduction.rs, kernel.rs}`, `tensor/low/*_sources.rs` | исправлено (тесты `raw_reduction_rejects_undersized_buffers_without_panicking`, `contracts.rs`) | `storage_*`/`uniform_f32`/`read_*`/`reduce_f32`/`Reduction::{new, with_output}` возвращают `Result` (`Err(ComputeError::OutOfBounds)` / `BufferError` / `ReadbackError`) вместо `expect`/`assert!`; `tensor/low/*_sources.rs` нормализуют `\r\n` перед подстановкой хуков |
 | C-5 | `crates/raster-core/src/{error.rs, resources.rs, rasterizer.rs}` | исправлено (тест `rgba_readback_handles_padded_rows_and_rejects_invalid_sizes`) | `Rasterizer::{new, create_*, render_to_rgba}` и `resources::upload_bytes` возвращают `Result<_, RasterError>` вместо `.expect`/`.unwrap`; `render_to_rgba(0, 0, &frame)` возвращает `Err(RasterError::Readback(_))` |
 | C-6 | `crates/compute-mlx/src/native/custom_metal.rs` | исправлено (`cargo test --locked -p compute-mlx`) | `CString::new` в Custom Metal kernel/library возвращают `MlxError` через `.map_err(...)` вместо `.unwrap()`/`.expect()` на именах с нулевым байтом |
+
+## Найдено при ускорении правок в Studio
+
+| ID | Место | Статус | Суть |
+|---|---|---|---|
+| ED-1 | `src/editor/editor.js`, `src/app/mcp-commands*.js` | исправлено (тесты `editor-documents.test.js`, `mcp-commands.test.js`) | редактор сообщал странице о готовой правке в микрозадаче, поэтому компиляция шла по старому тексту, а новый ждал 250 мс; снимок и дерево сразу после правки были устаревшими, а вторая правка подряд отклонялась |
+| ED-2 | `dev-server/mcp-bridge.js` | исправлено (тест `a letter split between two body chunks arrives intact`) | буква, разделённая между двумя частями тела запроса, превращалась в символы замены |
+| ED-3 | `vector-runner.js` | исправлено (тест `overlapping window updates are written in turn and the last one stays`) | два обновления окна подряд писали в одни и те же временные файлы: одно из них завершалось ошибкой, и на диске мог остаться старый текст |
+| ED-4 | `src/preview/preview-service.js` | исправлено (тест `the split pane is linked once per edit and keeps the window it launched`) | окно, запущенное из второй панели, после первой правки показывало компонент основной панели |
+| ED-5 | `src/preview/artboard-snapshot.js` | исправлено (тест `a root container of any type is an artboard, not only Frame`) | `preview_snapshot` не находил артборд, если корень компонента не `Frame` |
+| ED-6 | `src/app/mcp-commands-design.js` | исправлено (тест `component_property reports the text a refused row shows and answers after the compile`) | отклонённое значение оставляло ошибку в состоянии Studio, и следующие команды отказывали, хотя файл не менялся и был верным |

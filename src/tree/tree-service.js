@@ -20,7 +20,7 @@ import { parentDirOf } from '../shared/text.js';
 
 /**
  * Coordinates project file tree, control tree, and design states panel interactions.
- * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, studioCache: any, liveSource: (path: string) => string, open: (path: string) => void, persist: () => void, compile: (reset?: boolean) => void, selectTemplateControl: (item: any) => void, commitSource: (spec: any) => void, openFolder: () => void, reportError: (err: any) => void, setStatus: (text: string) => void, setCaption: (text: string) => void, clearCompileTimer: () => void, documentObj?: Document, windowObj?: Window, navigatorObj?: Navigator }} options
+ * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, studioCache: any, liveSource: (path: string) => string, open: (path: string) => void, persist: () => void, compile: (reset?: boolean) => void, selectTemplateControl: (item: any) => void, commitSource: (spec: any) => void, openFolder: () => void, reportError: (err: any) => void, setStatus: (text: string) => void, setCaption: (text: string) => void, documentObj?: Document, windowObj?: Window, navigatorObj?: Navigator }} options
  */
 export function createTreeService({
   $,
@@ -37,7 +37,6 @@ export function createTreeService({
   reportError,
   setStatus,
   setCaption,
-  clearCompileTimer,
   documentObj = document,
   windowObj = window,
   navigatorObj = navigator,
@@ -422,10 +421,6 @@ export function createTreeService({
       throw Error('Дизайн-файл изменился: обновите его через design_states_read');
     const edit = build(source);
     commitSource({ file: path, source, ...edit });
-    queueMicrotask(() => {
-      clearCompileTimer();
-      compile();
-    });
     return {
       file: path,
       content: source.slice(0, edit.from) + edit.insert + source.slice(edit.to),

@@ -21,6 +21,7 @@ import { stampStableIds } from '../compiler/element-tree.js';
 import { createLatestOnly } from '../shared/latest-only.js';
 import { escapeHtml as esc } from '../shared/text.js';
 import { studioEventTypes } from '../shared/studio-events.js';
+import { nativeWindowOpen } from '../shared/native-window.js';
 
 /** Resolve a state default; list/object literals are kept structured. */
 const stateDefault = value => {
@@ -32,12 +33,13 @@ const stateDefault = value => {
 
 /**
  * Coordinates UI compilation, vector/HTML preview rendering, design presets, and debugger runtime.
- * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, studioCache: any, studioEvents: any, hot?: any, writeStorage: any, createShellRegion?: Function, onOpenFile?: (path: string) => void, onSelectNode: (node: any) => void, onRenderInspector: () => void, onRefreshControlTree: () => void, onRefreshStatesPanel: () => void, onOutput: () => void, onLog: (text: string) => void, onSyncTabs: () => void, onUpdateLayoutInspector: () => void, onUpdateCanvasTools: () => void, onUpdateOverlays: () => void, captureSelection: any, restoreSelectionById: any, documentObj?: Document }} options
+ * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, compileQueue?: any, studioCache: any, studioEvents: any, hot?: any, writeStorage: any, createShellRegion?: Function, onOpenFile?: (path: string) => void, onSelectNode: (node: any) => void, onRenderInspector: () => void, onRefreshControlTree: () => void, onRefreshStatesPanel: () => void, onOutput: () => void, onLog: (text: string) => void, onSyncTabs: () => void, onUpdateLayoutInspector: () => void, onUpdateCanvasTools: () => void, onUpdateOverlays: () => void, captureSelection: any, restoreSelectionById: any, documentObj?: Document, compileComponents?: any, loadRuntime?: () => Promise<any>, createVector?: (options: any) => any }} options
  */
 export function createPreviewService({
   $,
   root = document,
   appState,
+  compileQueue,
   studioCache,
   studioEvents,
   hot,
@@ -57,8 +59,10 @@ export function createPreviewService({
   captureSelection,
   restoreSelectionById,
   documentObj = document,
+  compileComponents = createComponentCompiler({ cache: studioCache }),
+  loadRuntime = loadVectorRuntime,
+  createVector = createVectorPreview,
 }) {
-  const compileComponents = createComponentCompiler({ cache: studioCache });
   const vectorLoads = createLatestOnly();
   let vectorRuntime = null;
   let vectorPreview;
@@ -300,6 +304,11 @@ export function createPreviewService({
                     designState: appState.splitScenario,
                   },
                 );
+                if (!nativeWindowOpen(appState.nativeWindow))
+                  appState.nativeSource = {
+                    ...nativeSourceOf(splitPath, parse(appState.files[splitPath]).nodes),
+                    split: { designState: appState.splitScenario },
+                  };
                 const backend = appState.backend;
                 const platform = appState.platform;
                 hot.send('forma:vector-run', {
@@ -396,7 +405,7 @@ export function createPreviewService({
     try {
       if (appState.renderer === 'vector') {
         if (!vectorRuntime || !appState.files['components/Button.ui']) return;
-        splitVectorPreview ??= createVectorPreview({ runtime: vectorRuntime, onError: () => {} });
+        splitVectorPreview ??= createVector({ runtime: vectorRuntime, onError: () => {} });
         const linked = compileComponents(
           appState.files,
           splitPath,
@@ -584,7 +593,48 @@ export function createPreviewService({
     });
   }
 
-  function syncHotRunningApp() {
+  const nativeSourceOf = (entry, nodes) => ({
+    entry,
+    source: appState.files[entry],
+    nodes: structuredClone(nodes ?? []),
+  });
+  const activeStateName = () =>
+    appState.scenario < 0 ? null : (appState.compiled?.states[appState.scenario]?.name ?? null);
+
+  // The scene a native window shows: the entry as the project declares it, or the split pane's
+  // component when the window was started from there.
+  function linkNativeScene(shared) {
+    const split = appState.nativeSource?.split;
+    const path = appState.nativeSource?.entry;
+    if (split && path in appState.files) {
+      // The state may have been renamed or deleted since the launch; the pane drops it the same way.
+      if (split.designState && !readSplitStates(path).includes(split.designState))
+        split.designState = null;
+      const measureText = (splitVectorPreview ?? vectorPreview)?.measureText;
+      const linked = compileComponents(
+        appState.files,
+        path,
+        {},
+        { ...(measureText ? { measureText } : {}), designState: split.designState },
+      );
+      appState.nativeSource = {
+        ...nativeSourceOf(path, parse(appState.files[path]).nodes),
+        split,
+      };
+      return linked;
+    }
+    const linked =
+      shared ??
+      compileComponents(appState.files, appState.entry, appState.state, {
+        ...(vectorPreview ? { measureText: vectorPreview.measureText } : {}),
+        designState: activeStateName(),
+      });
+    appState.nativeSource = nativeSourceOf(appState.entry, appState.compiled?.nodes);
+    return linked;
+  }
+
+  /** @param {any} [shared] the scene `render` just linked, when the native window shows the same */
+  function syncHotRunningApp(shared = null) {
     if (!hot || appState.error || !appState.compiled) return;
     if (appState.compiled.defaults?.contextType) {
       if (appState.trust?.granted()) {
@@ -594,42 +644,74 @@ export function createPreviewService({
           sessionTrust: true,
         });
       }
-      return;
     }
+    syncVectorWindow(shared);
+  }
+
+  function syncVectorWindow(shared = null) {
+    if (!hot || appState.error || !appState.compiled) return;
+    // A typed form runs as a generated application; only the split pane may have opened a window.
+    if (appState.compiled.defaults?.contextType && !appState.nativeSource?.split) return;
+    // A starting window asks for the current scene once its files exist; an unknown one may be open.
+    if (appState.nativeWindow === 'stopped' || appState.nativeWindow === 'starting') return;
     try {
-      const linked = compileComponents(appState.files, appState.entry, appState.state, {
-        ...(vectorPreview ? { measureText: vectorPreview.measureText } : {}),
-        designState:
-          appState.scenario < 0
-            ? null
-            : (appState.compiled?.states[appState.scenario]?.name ?? null),
-      });
-      appState.nativeSource = {
-        entry: appState.entry,
-        source: appState.files[appState.entry],
-        nodes: structuredClone(appState.compiled?.nodes ?? []),
-      };
-      hot.send('forma:vector-update', linked);
+      const { source, template } = linkNativeScene(shared);
+      hot.send('forma:vector-update', { source, template });
     } catch {}
   }
 
-  function render(designMode = appState.mode === 'design') {
-    if (!appState.compiled) return;
+  function nativeStatus(status) {
+    appState.nativeWindow = status;
+    if (status === 'running') syncVectorWindow();
+  }
+
+  function linkEntry(files, designMode) {
+    return compileComponents(files, appState.entry, appState.state, {
+      measureText: vectorPreview.measureText,
+      designMode,
+      designState: activeStateName(),
+      instanceProps: designMode ? n => designPreset(appState.designPresetName, n) : undefined,
+      transformScene: designMode
+        ? scene => collectionScenario(appState.designPresetName, scene, appState.files)
+        : undefined,
+    });
+  }
+
+  /** What a linked scene depends on besides the files, to tell whether `render` may show it. */
+  const sceneInputs = designMode => ({
+    entry: appState.entry,
+    source: appState.files[appState.entry],
+    state: appState.state,
+    stateName: activeStateName(),
+    preset: appState.designPresetName,
+    designMode,
+  });
+
+  /** Links the entry with `source` in place of its text; throws when the scene is invalid. */
+  function prepareEntry(source) {
+    if (appState.renderer !== 'vector' || !vectorPreview) return null;
+    const designMode = appState.mode === 'design';
+    return {
+      inputs: { ...sceneInputs(designMode), source },
+      linked: linkEntry({ ...appState.files, [appState.entry]: source }, designMode),
+    };
+  }
+
+  /**
+   * Paints the entry. Returns the linked scene when a native window would show the very same one:
+   * presets are designer-only, and the interactive preview leaves design files out.
+   */
+  function render(designMode = appState.mode === 'design', prepared = null) {
+    if (!appState.compiled) return null;
     if (appState.renderer === 'vector') {
       if (!vectorPreview) throw Error('Загрузка векторного Rust/WASM…');
       if (!appState.files['components/Button.ui'])
         throw Error('Добавьте components/Button.ui с примитивами кнопки');
-      const activeStateName =
-        appState.scenario < 0 ? null : (appState.compiled.states[appState.scenario]?.name ?? null);
-      const linked = compileComponents(appState.files, appState.entry, appState.state, {
-        measureText: vectorPreview.measureText,
-        designMode,
-        designState: activeStateName,
-        instanceProps: designMode ? n => designPreset(appState.designPresetName, n) : undefined,
-        transformScene: designMode
-          ? scene => collectionScenario(appState.designPresetName, scene, appState.files)
-          : undefined,
-      });
+      const inputs = sceneInputs(designMode);
+      const linked =
+        prepared && Object.keys(inputs).every(key => inputs[key] === prepared.inputs[key])
+          ? prepared.linked
+          : linkEntry(appState.files, designMode);
       appState.lastVisuals = linked.visualNodes ?? [];
       appState.lastPreviewControls = linked.previewControls ?? [];
       const ok = vectorPreview.render({
@@ -661,7 +743,10 @@ export function createPreviewService({
       onUpdateLayoutInspector();
       renderTabs();
       renderSplit();
-      return;
+      const native = designMode
+        ? appState.designPresetName === 'original'
+        : !appState.compiled.designs?.length;
+      return native ? linked : null;
     }
     renderHtmlPreview({
       preview: $('preview'),
@@ -681,9 +766,13 @@ export function createPreviewService({
     onUpdateOverlays();
     renderTabs();
     renderSplit();
+    return null;
   }
 
   function compile(reset = false) {
+    const owed = compileQueue?.take();
+    reset ||= owed?.reset ?? false;
+    let painted = false;
     appState.persistView();
     try {
       if (!appState.entry || !appState.files[appState.entry])
@@ -753,9 +842,10 @@ export function createPreviewService({
       $('scenario').value = String(appState.scenario);
       $('preview-name').textContent = next.name;
       appState.error = '';
-      render();
+      const linked = render(undefined, owed?.prepared);
+      painted = true;
       if (prevIdentities?.length) onRenderInspector();
-      syncHotRunningApp();
+      syncHotRunningApp(linked);
       $('status').textContent = 'Live preview обновлён';
     } catch (e) {
       appState.error = e.message;
@@ -765,8 +855,11 @@ export function createPreviewService({
     onRefreshControlTree();
     onRefreshStatesPanel();
     onOutput();
-    renderTabs();
-    renderSplit();
+    if (!painted) {
+      renderTabs();
+      renderSplit();
+    }
+    for (const run of owed?.after ?? []) run();
   }
 
   function execute(action, args = []) {
@@ -789,11 +882,11 @@ export function createPreviewService({
 
   function initVector() {
     const current = vectorLoads.begin();
-    loadVectorRuntime()
+    loadRuntime()
       .then(runtime => {
         if (appState.shellDisposed || !current() || vectorPreview) return;
         vectorRuntime = runtime;
-        vectorPreview = createVectorPreview({
+        vectorPreview = createVector({
           runtime,
           onSelect: n => {
             if (appState.designPresetName === 'original') onSelectNode(n);
@@ -1059,6 +1152,8 @@ export function createPreviewService({
   return {
     compileComponents,
     compile,
+    prepareEntry,
+    nativeStatus,
     render,
     renderTabs,
     renderSplit,

@@ -26,6 +26,7 @@ import { createShellRegion } from './shell/forma-shell.js';
 import { createStudioState } from './app/state.js';
 import { createCommandRegistry, registerStudioCommands } from './app/commands.js';
 import { renderStudioDom } from './app/dom-template.js';
+import { createCompileQueue } from './shared/compile-queue.js';
 import { createStudioCoordinator } from './app/coordinator.js';
 import { attachStudioBridges } from './app/ide-facade.js';
 
@@ -33,6 +34,7 @@ const studioEvents = createStudioEvents();
 const studioCache = createCacheBudget();
 const codeEvents = createEventScope();
 const commands = createCommandRegistry();
+const compileQueue = createCompileQueue();
 const appState = createStudioState({
   getInitialProject: isGuide => (isGuide ? studioControlsProject : sampleProject),
 });
@@ -50,6 +52,7 @@ const setCaption = text => ($('caption').textContent = text);
 const coordinator = createStudioCoordinator({
   $,
   appState,
+  compileQueue,
   ports: {
     editor: () => editor,
     tree: () => tree,
@@ -90,9 +93,9 @@ const workspace = createWorkspaceService({
 const editor = createEditorService({
   $,
   appState,
+  compileQueue,
   onSaveStatus: saveStatus,
   onPersist: workspace.persist,
-  onCompile: reset => preview.compile(reset),
   onOpen: coordinator.open,
   onHighlightUpdate: () => canvas?.updateSpacingAndTools(),
   onSourceInputResetSelection: coordinator.resetSelectionOnInput,
@@ -115,7 +118,6 @@ const tree = createTreeService({
   reportError: output.reportError,
   setStatus,
   setCaption,
-  clearCompileTimer: () => clearTimeout(appState.compileTimer),
 });
 
 let preview = null;
@@ -123,7 +125,8 @@ const canvas = createCanvasService({
   $,
   root: appRoot,
   appState,
-  compileComponents: (...args) => preview.compileComponents(...args),
+  compileQueue,
+  prepareEntry: source => preview.prepareEntry(source),
   getVectorPreview: () => preview?.vectorPreview,
   onToggleMode: () => preview.toggleMode(),
   onSelect: coordinator.select,
@@ -132,7 +135,6 @@ const canvas = createCanvasService({
   onRenderInspector: () => inspector.renderInspector(),
   onUpdateLayoutInspector: () => inspector.updateLayout(),
   onOpen: coordinator.open,
-  onCompile: () => preview.compile(),
   getCodeEditor: () => editor.codeEditor,
   setCaption,
 });
@@ -159,6 +161,7 @@ preview = createPreviewService({
   $,
   root: appRoot,
   appState,
+  compileQueue,
   studioCache,
   studioEvents,
   hot: import.meta.hot,
@@ -179,6 +182,7 @@ preview = createPreviewService({
   restoreSelectionById: canvas.restorePrimarySelection,
 });
 
+compileQueue.bind(() => preview.compile());
 preview.mountCanvasToolbar();
 output.bindTabs();
 workspace.bindUpload();
@@ -193,6 +197,7 @@ const bridges = attachStudioBridges({
   appState,
   commands,
   coordinator,
+  compileQueue,
   services,
   liveSource,
 });
@@ -225,7 +230,7 @@ import.meta.hot?.dispose(() => {
   tree.destroy();
   minimalShell.destroy();
   clearTimeout(appState.saveTimer);
-  clearTimeout(appState.compileTimer);
+  compileQueue.cancel();
   studioShell?.destroy();
   canvas.destroy();
   inspector.destroy();

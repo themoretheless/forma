@@ -8,6 +8,20 @@ import { createRuntimeCommands } from './mcp-commands-runtime.js';
 // over one `studio` facade: live state through getters and setters (files, active, entry,
 // scenario, selected, logs are reassigned by commands), the panels a command drives, and the
 // operations the editor already has. Nothing here reaches into the editor's closure by name.
+// Commands that neither read the compiled view nor edit through it: a write that replaces files
+// compiles the result itself, so compiling the text it is about to replace would be wasted.
+const VIEW_INDEPENDENT = new Set([
+  'project_read',
+  'project_replace',
+  'file_read',
+  'file_write',
+  'file_delete',
+  'events_read',
+  'app_stop',
+  'rust_run',
+  'rust_stop',
+]);
+
 export function createIdeCommands(studio) {
   const { hot } = studio;
   const snapshot = () => ({
@@ -52,6 +66,7 @@ export function createIdeCommands(studio) {
   };
   const runCommand = function ideCommand(command, args = {}) {
     if (!Object.hasOwn(handlers, command)) throw Error('Unknown IDE command: ' + command);
+    if (!VIEW_INDEPENDENT.has(command)) studio.flushCompile?.();
     return handlers[command](args);
   };
   runCommand.commandNames = () => Object.keys(handlers);

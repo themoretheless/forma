@@ -243,3 +243,21 @@ test('runner-ws refuses Rust runs without explicit sessionTrust', () => {
     assert.match(reply.payload.text, /доверия проекту/);
   }
 });
+
+test('runner-ws tells the connected tab, and only it, whether a native window is open', () => {
+  const listeners = new Map();
+  const tab = () => {
+    const replies = [];
+    return { replies, send: (type, payload) => replies.push([type, payload]) };
+  };
+  const client = tab();
+  const other = tab();
+  registerRunnerWebSockets(
+    { ws: { on: (event, fn) => listeners.set(event, fn) }, httpServer: { once() {} } },
+    () => client,
+  );
+  listeners.get('forma:hello')({}, client);
+  listeners.get('forma:hello')({}, other);
+  assert.deepEqual(client.replies, [['forma:vector-status', { status: 'stopped' }]]);
+  assert.deepEqual(other.replies, []);
+});

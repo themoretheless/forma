@@ -5,14 +5,14 @@ import { formatSource, parseShared } from '../compiler/language.js';
 
 /**
  * Coordinates CodeMirror/textarea editing, source committing, and cursor synchronization.
- * @param {{ $: (id: string) => any, appState: any, onSaveStatus: (status: 'changed' | 'saved' | 'damaged', text: string) => void, onPersist: () => void, onCompile: (reset?: boolean) => void, onOpen: (path: string) => void, onHighlightUpdate?: () => void, onSourceInputResetSelection: () => void, onFormatSuccess?: (msg: string) => void, reportError: (err: any) => void }} options
+ * @param {{ $: (id: string) => any, appState: any, compileQueue: any, onSaveStatus: (status: 'changed' | 'saved' | 'damaged', text: string) => void, onPersist: () => void, onOpen: (path: string) => void, onHighlightUpdate?: () => void, onSourceInputResetSelection: () => void, onFormatSuccess?: (msg: string) => void, reportError: (err: any) => void }} options
  */
 export function createEditorService({
   $,
   appState,
+  compileQueue,
   onSaveStatus,
   onPersist,
-  onCompile,
   onOpen,
   onHighlightUpdate,
   onSourceInputResetSelection,
@@ -54,6 +54,7 @@ export function createEditorService({
       const formatted = formatSource(current);
       if (formatted && formatted !== current) {
         codeEditor.edit({ from: 0, to: current.length, insert: formatted });
+        compileQueue.soon();
         onFormatSuccess?.('Код отформатирован');
       }
     } catch (e) {
@@ -75,14 +76,15 @@ export function createEditorService({
     parseShared(source.slice(0, from) + insert + source.slice(to));
     if (appState.active !== file) onOpen(file);
     codeEditor.edit({ from, to, insert });
-    if (reselect !== undefined) {
-      queueMicrotask(() => {
-        clearTimeout(appState.compileTimer);
-        onCompile();
-        onReselect?.(reselect);
-        after?.();
-      });
-    }
+    compileQueue.soon({
+      after:
+        reselect === undefined
+          ? undefined
+          : () => {
+              onReselect?.(reselect);
+              after?.();
+            },
+    });
   }
 
   function bindEvents(codeEvents) {
@@ -93,11 +95,7 @@ export function createEditorService({
       onSaveStatus('changed', 'Изменено');
       clearTimeout(appState.saveTimer);
       appState.saveTimer = setTimeout(onPersist, 350);
-      clearTimeout(appState.compileTimer);
-      appState.compileTimer = setTimeout(
-        () => onCompile(appState.active.endsWith('.design.ui')),
-        250,
-      );
+      compileQueue.typed(appState.active.endsWith('.design.ui'));
     };
     $('code').onscroll = () => {
       $('lines').scrollTop = $('code').scrollTop;

@@ -22,9 +22,15 @@ export function createVectorRunner(send, dependencies = {}) {
     kill: signalProcess = process.kill.bind(process),
     platform = process.platform,
     root = projectRoot,
+    onStatus = () => {},
   } = dependencies;
   const grouped = platform !== 'win32';
   let active = null;
+  let status = 'stopped';
+  function setStatus(next) {
+    status = next;
+    onStatus(next);
+  }
 
   function finish(job, code, signal) {
     if (job.finished) return;
@@ -32,6 +38,7 @@ export function createVectorRunner(send, dependencies = {}) {
     clearTimeout(job.killTimer);
     if (active !== job) return;
     active = null;
+    setStatus('stopped');
     send({
       kind: 'finished',
       code,
@@ -55,6 +62,12 @@ export function createVectorRunner(send, dependencies = {}) {
     }
   }
 
+  async function replaceFile(file, text) {
+    if (!renameFile) return void (await writeSnapshot(file, text, 'utf8'));
+    await writeSnapshot(`${file}.tmp`, text, 'utf8');
+    await renameFile(`${file}.tmp`, file);
+  }
+
   function pruneSnapshots(snapshotsRoot, keepDirectory) {
     Promise.resolve(readDirectory(snapshotsRoot))
       .then(entries => {
@@ -74,6 +87,7 @@ export function createVectorRunner(send, dependencies = {}) {
   }
 
   return {
+    status: () => status,
     /** @param {{ source?: string, template?: string, backend?: string, platform?: string }} [options] */
     async run({ source, template, backend, platform: targetPlatform } = {}) {
       if (active) {
@@ -109,8 +123,11 @@ export function createVectorRunner(send, dependencies = {}) {
         killTimer: null,
         snapshot: null,
         component: null,
+        latest: null,
+        writes: Promise.resolve(),
       };
       active = job;
+      setStatus('starting');
       try {
         const snapshotsRoot = path.join(root, '.forma');
         await makeDirectory(snapshotsRoot, { recursive: true });
@@ -128,6 +145,7 @@ export function createVectorRunner(send, dependencies = {}) {
           return;
         }
 
+        setStatus('running');
         send({ kind: 'started', text: 'Сборка векторного окна из разметки Forma Studio…' });
         const backendArgs = backend === 'egui' || backend === 'svet' ? ['--backend', backend] : [];
         const platformArgs =
@@ -184,27 +202,22 @@ export function createVectorRunner(send, dependencies = {}) {
         (typeof template !== 'string' || !template.trim() || template.length > maxTemplateLength)
       )
         return false;
-      try {
-        if (template !== undefined && job.component) {
-          if (renameFile) {
-            const tmpComp = `${job.component}.tmp`;
-            await writeSnapshot(tmpComp, template, 'utf8');
-            await renameFile(tmpComp, job.component);
-          } else {
-            await writeSnapshot(job.component, template, 'utf8');
-          }
+      // Every write goes through the same temporary files, so they run one at a time; an update
+      // that a newer one overtook in the queue has nothing left to show.
+      const request = { source, template };
+      job.latest = request;
+      const written = job.writes.then(async () => {
+        if (job.latest !== request) return true;
+        try {
+          if (template !== undefined && job.component) await replaceFile(job.component, template);
+          await replaceFile(job.snapshot, source);
+          return true;
+        } catch {
+          return false;
         }
-        if (renameFile) {
-          const tmpSnap = `${job.snapshot}.tmp`;
-          await writeSnapshot(tmpSnap, source, 'utf8');
-          await renameFile(tmpSnap, job.snapshot);
-        } else {
-          await writeSnapshot(job.snapshot, source, 'utf8');
-        }
-        return true;
-      } catch {
-        return false;
-      }
+      });
+      job.writes = written;
+      return written;
     },
 
     stop() {

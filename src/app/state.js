@@ -134,7 +134,8 @@ export function createStudioState({
     lastPreviewControls: [],
     inspectorNote: '',
     saveTimer: undefined,
-    compileTimer: undefined,
+    /** 'starting' | 'running' | 'stopped' as the dev server reports it; null is unknown. */
+    nativeWindow: /** @type {string | null} */ (null),
     trust: /** @type {any} */ (null),
     shellDisposed: false,
     persistView() {

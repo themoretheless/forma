@@ -11,7 +11,14 @@ export function registerRunnerWebSockets(server, getClient) {
 
   const forwardOutput = data => getClient()?.send('forma:rust-output', data);
   const runner = createRustRunner(forwardOutput);
-  const vector = createVectorRunner(forwardOutput);
+  // The page skips compiling for a window that is not there, and sends the current scene once
+  // when one starts to listen.
+  const vector = createVectorRunner(forwardOutput, {
+    onStatus: status => getClient()?.send('forma:vector-status', { status }),
+  });
+  server.ws.on('forma:hello', (_, sender) => {
+    if (sender === getClient()) sender.send('forma:vector-status', { status: vector.status() });
+  });
 
   server.ws.on('forma:backend', (data, sender) => {
     if (sender === getClient() && isBackend(data?.backend)) selectedBackend = data.backend;

@@ -319,3 +319,38 @@ test('vector runner forwards explicit egui or svet backend flag to native Cargo'
   ]);
   children[3].emit('close', 0, null);
 });
+
+test('vector runner reports when a window starts to listen for updates and when it is gone', async () => {
+  const statuses = [];
+  const { runner, calls, children } = harness({
+    onStatus: status => statuses.push([status, calls.writes.length]),
+  });
+  assert.equal(runner.status(), 'stopped');
+  await runner.run({ source: 'component A { Frame {} }', template: 'x' });
+  // Running means both files exist, so an update sent in reply cannot be lost.
+  assert.deepEqual(statuses, [
+    ['starting', 0],
+    ['running', 2],
+  ]);
+  await runner.run({ source: 'component B { Frame {} }' });
+  assert.equal(runner.status(), 'running', 'a refused second launch leaves the first window');
+  children[0].emit('close', 0, null);
+  assert.equal(statuses.at(-1)[0], 'stopped');
+});
+
+test('overlapping window updates are written in turn and the last one stays', async () => {
+  const disk = new Map();
+  const later = () => new Promise(resolve => setImmediate(resolve));
+  const { runner } = harness({
+    async writeFile(path, text) {
+      await later();
+      disk.set(path, text);
+    },
+  });
+  await runner.run({ source: 's0', template: 't0' });
+  const results = await Promise.all(
+    [1, 2, 3].map(i => runner.update({ source: `s${i}`, template: `t${i}` })),
+  );
+  assert.deepEqual(results, [true, true, true]);
+  assert.deepEqual([...disk.values()].sort(), ['s3', 't3']);
+});

@@ -11,13 +11,14 @@ import { parseShared } from '../compiler/language.js';
 
 /**
  * Coordinates interactive canvas selection, guides, zoom/pan tools, and element batch edits.
- * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, compileComponents: any, getVectorPreview: () => any, onToggleMode: () => void, onSelect: (node: any) => void, onClearSelection: () => void, onExtractControl: (item: any) => void, onRenderInspector: () => void, onUpdateLayoutInspector: () => void, onOpen: (path: string) => void, onCompile: () => void, getCodeEditor: () => any, setCaption: (text: string) => void, navigatorObj?: Navigator }} options
+ * @param {{ $: (id: string) => any, root?: Document | Element, appState: any, compileQueue: any, prepareEntry: (source: string) => any, getVectorPreview: () => any, onToggleMode: () => void, onSelect: (node: any) => void, onClearSelection: () => void, onExtractControl: (item: any) => void, onRenderInspector: () => void, onUpdateLayoutInspector: () => void, onOpen: (path: string) => void, getCodeEditor: () => any, setCaption: (text: string) => void, navigatorObj?: Navigator }} options
  */
 export function createCanvasService({
   $,
   root = document,
   appState,
-  compileComponents,
+  compileQueue,
+  prepareEntry,
   getVectorPreview,
   onToggleMode,
   onSelect,
@@ -26,7 +27,6 @@ export function createCanvasService({
   onRenderInspector,
   onUpdateLayoutInspector,
   onOpen,
-  onCompile,
   getCodeEditor,
   setCaption,
   navigatorObj = navigator,
@@ -114,17 +114,17 @@ export function createCanvasService({
       if (appState.active !== appState.entry) onOpen(appState.entry);
       const codeEditor = getCodeEditor();
       if (codeEditor[action]()) {
-        queueMicrotask(() => {
-          clearTimeout(appState.compileTimer);
-          onCompile();
-          const restored = restoreSelection(appState.compiled?.nodes[0], identities);
-          if (restored.nodes.length) onSelect(restored.nodes[0]);
-          else {
-            onClearSelection();
-            if (identities.length) setCaption('Ни один из выбранных контролов не вернулся');
-          }
-          elementTools.setSelection(restored.starts);
-          onRenderInspector();
+        compileQueue.soon({
+          after: () => {
+            const restored = restoreSelection(appState.compiled?.nodes[0], identities);
+            if (restored.nodes.length) onSelect(restored.nodes[0]);
+            else {
+              onClearSelection();
+              if (identities.length) setCaption('Ни один из выбранных контролов не вернулся');
+            }
+            elementTools.setSelection(restored.starts);
+            onRenderInspector();
+          },
         });
       }
     },
@@ -135,31 +135,18 @@ export function createCanvasService({
         context.source.slice(0, change.from) + change.insert + context.source.slice(change.to);
       if (next === context.source) return;
       parseShared(next);
-      const vectorPreview = getVectorPreview();
-      if (appState.renderer === 'vector' && vectorPreview) {
-        compileComponents(
-          { ...appState.files, [appState.entry]: next },
-          appState.entry,
-          appState.state,
-          {
-            measureText: vectorPreview.measureText,
-            designMode: appState.mode === 'design',
-            designState:
-              appState.scenario < 0
-                ? null
-                : (appState.compiled?.states[appState.scenario]?.name ?? null),
-          },
-        );
-      }
+      // A gesture that breaks the scene is refused here; the scene that passed is the one shown.
+      const prepared = prepareEntry(next);
       if (appState.active !== appState.entry) onOpen(appState.entry);
       getCodeEditor().edit({ from: change.from, to: change.to, insert: change.insert });
-      queueMicrotask(() => {
-        clearTimeout(appState.compileTimer);
-        onCompile();
-        const found = findNodeByStart(appState.compiled?.nodes, change.start);
-        if (found) onSelect(found);
-        if (change.starts) elementTools.setSelection(change.starts);
-        elementTools.update();
+      compileQueue.soon({
+        prepared,
+        after: () => {
+          const found = findNodeByStart(appState.compiled?.nodes, change.start);
+          if (found) onSelect(found);
+          if (change.starts) elementTools.setSelection(change.starts);
+          elementTools.update();
+        },
       });
     },
   });
