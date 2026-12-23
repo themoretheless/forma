@@ -241,6 +241,21 @@ function connected(t) {
 /** Lets the bridge read the request body and forward the command. */
 const forwarded = () => new Promise(resolve => setImmediate(resolve));
 
+test('a letter split between two body chunks arrives intact', async t => {
+  const { sockets, post, tab, httpServer } = connected(t);
+  t.after(() => httpServer.emit('close'));
+  const ide = tab();
+  sockets.emit('forma:hello', {}, ide);
+  const body = Buffer.from(JSON.stringify({ command: 'file_write', args: { text: 'Имя €' } }));
+  const bytes = Array.from(body, byte => Buffer.from([byte]));
+  const reply = post(bytes);
+  await forwarded();
+  const [, command] = ide.sent[0];
+  assert.equal(command.args.text, 'Имя €');
+  sockets.emit('forma:result', { id: command.id, result: 'ok' }, ide);
+  assert.equal((await reply).status, 200);
+});
+
 test('a command goes to the connected tab and its result comes back', async t => {
   const { sockets, post, tab, currentClient, httpServer } = connected(t);
   t.after(() => httpServer.emit('close'));

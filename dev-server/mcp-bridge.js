@@ -62,12 +62,14 @@ export function registerMcpBridge(server, directory = DESCRIPTOR_DIRECTORY) {
     if (!client || client.socket.readyState !== 1)
       return send(503, { error: 'Open the IDE browser tab first' });
     try {
+      // One decoder for the whole body: a letter may be split between two chunks.
+      const decoder = new TextDecoder();
       let body = '';
       for await (const chunk of req) {
-        body += chunk;
+        body += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
         if (body.length > MAX_MCP_BODY_BYTES) return send(413, { error: 'Request too large' });
       }
-      const command = JSON.parse(body);
+      const command = JSON.parse(body + decoder.decode());
       const id = randomUUID();
       const result = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
