@@ -397,6 +397,45 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
 
+    /// Reads the headers and the whole body. Closing a socket with unread bytes
+    /// resets the connection, and the client can lose the response.
+    fn read_request(sock: &mut TcpStream) -> Vec<u8> {
+        let mut request = Vec::new();
+        let mut chunk = [0u8; 1024];
+        loop {
+            if let Some(header_end) = find_header_end(&request) {
+                let headers = std::str::from_utf8(&request[..header_end]).unwrap();
+                let body_len: usize = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Content-Length: "))
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                if request.len() >= header_end + 4 + body_len {
+                    return request;
+                }
+            }
+            let read = sock.read(&mut chunk).unwrap();
+            assert_ne!(read, 0, "client closed before sending the whole request");
+            request.extend_from_slice(&chunk[..read]);
+        }
+    }
+
+    #[test]
+    fn test_server_waits_for_a_body_sent_after_the_headers() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut sock, _) = listener.accept().unwrap();
+        let server = std::thread::spawn(move || read_request(&mut sock));
+
+        let headers = b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\n";
+        client.write_all(headers).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        client.write_all(b"body").unwrap();
+
+        assert_eq!(server.join().unwrap(), [&headers[..], b"body"].concat());
+    }
+
     #[test]
     fn accepts_only_canonical_loopback_bridge_urls() {
         for address in [
@@ -444,8 +483,7 @@ mod tests {
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let handle = std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
-            let mut req_buf = [0u8; 1024];
-            let _ = sock.read(&mut req_buf).unwrap();
+            read_request(&mut sock);
             let body = br#"{"result":{"ok":true}}"#;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
@@ -485,8 +523,7 @@ mod tests {
 
         let handle = std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
-            let mut req_buf = [0u8; 1024];
-            let _ = sock.read(&mut req_buf).unwrap();
+            read_request(&mut sock);
             let payload = concat!(
                 "HTTP/1.1 200 OK\r\n",
                 "Content-Type: application/json\r\n",
