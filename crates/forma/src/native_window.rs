@@ -228,9 +228,22 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                     return Ok(());
                 }
             }
-            WindowEvent::RedrawRequested => return self.draw(),
+            WindowEvent::RedrawRequested => {
+                // AppKit can call drawRect before winit delivers the queued size.
+                if resize_presents_now(self.gpu.is_some()) && self.app.coalesce_metal_resizes() {
+                    self.report_size()?;
+                }
+                return self.draw();
+            }
             WindowEvent::Resized(_) if resize_presents_now(self.gpu.is_some()) => {
                 self.sync_unified_titlebar()?;
+                #[cfg(target_os = "macos")]
+                if self.app.coalesce_metal_resizes() {
+                    if let Some(window) = &self.window {
+                        crate::native_gpu::metal_resize::invalidate_view(window)?;
+                    }
+                    return Ok(());
+                }
                 self.report_size()?;
                 return self.draw();
             }
@@ -307,7 +320,7 @@ impl<A: NativeApp + 'static> NativeHost<A> {
                         if drag_header {
                             let now = Instant::now();
                             if let Some(window) = &self.window {
-                                if self.clicks.press(now, x, y) {
+                                if self.clicks.press(now, x, y) && self.config.resizable {
                                     window.set_maximized(!window.is_maximized());
                                 } else {
                                     let _ = window.drag_window();

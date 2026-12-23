@@ -130,6 +130,12 @@ pub trait NativeApp {
         Ok(false)
     }
 
+    /// On macOS let AppKit coalesce Metal resizes into view redraws.
+    /// The app must tolerate repeated size reports before a frame.
+    fn coalesce_metal_resizes(&self) -> bool {
+        false
+    }
+
     /// The window's content area changed. `width` and `height` are logical pixels,
     /// `scale` is the display scale factor. Called once when the window is created and
     /// then on every resize or scale change; a minimized window may report zero.

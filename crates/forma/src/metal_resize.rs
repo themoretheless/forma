@@ -207,3 +207,20 @@ pub(crate) fn align_traffic_lights(window: &Window, height: f64) {
         }
     }
 }
+
+/// Mark the content view dirty in AppKit's current run-loop mode, including
+/// event tracking. Multiple frame changes can share one drawRect callback.
+pub(crate) fn invalidate_view(window: &Window) -> Result<(), String> {
+    let RawWindowHandle::AppKit(handle) =
+        window.window_handle().map_err(|e| e.to_string())?.as_raw()
+    else {
+        return Err("Expected AppKit window".into());
+    };
+    // SAFETY: the native event handler runs on the main thread and holds
+    // the window alive throughout this synchronous view message.
+    unsafe {
+        let view = handle.ns_view.as_ptr().cast::<Object>();
+        let _: () = msg_send![view, setNeedsDisplay: YES];
+    }
+    Ok(())
+}
