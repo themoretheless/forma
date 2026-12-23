@@ -55,15 +55,27 @@ test('paths are grouped by folder in the order folders first appear', () => {
 
 test('rows mark the selected file, the kind of file and escape names', () => {
   const html = fileTreeHtml(['ui/Search.ui', 'src/main.rs', 'Cargo.toml'], 'src/main.rs');
-  assert.equal(
-    html,
-    '<button class="file root-file " draggable="true" data-path="ui/Search.ui"><span class="ui">◇</span>Search.ui</button>' +
-      '<button class="file root-file active" draggable="true" data-path="src/main.rs"><span class="rust">R</span>main.rs</button>' +
-      '<button class="file root-file " draggable="true" data-path="Cargo.toml"><span class="rust">⚙</span>Cargo.toml</button>',
-  );
+  assert.match(html, /class="file active"[^>]*data-path="src\/main.rs"><span class="rust">R/);
+  assert.match(html, /class="file root-file "[^>]*data-path="Cargo.toml"/);
+  assert.ok(html.includes('<span class="ui">◇</span>Search.ui'));
   const hostile = fileTreeHtml(['<img src=x onerror=1>/"a".ui'], null);
   assert.ok(!hostile.includes('<img'), hostile);
   assert.ok(hostile.includes('&lt;img'), hostile);
   assert.ok(!/data-path="[^"]*"a"/.test(hostile), 'a quote does not end the attribute');
   assert.equal(fileTreeHtml([], null), '');
+});
+
+test('nested folders share prefixes and collapse independently by full path', () => {
+  const html = fileTreeHtml(
+    ['a/icons/x.ui', 'a/icons/y.ui', 'b/icons/x.ui'],
+    null,
+    new Set(['a/icons']),
+  );
+  assert.deepEqual(
+    [...html.matchAll(/data-folder="([^"]+)"/g)].map(m => m[1]),
+    ['a', 'a/icons', 'b', 'b/icons'],
+  );
+  assert.match(html, /data-folder="a\/icons" aria-expanded="false"[\s\S]*?role="group"[^>]*hidden/);
+  assert.match(html, /data-folder="b\/icons" aria-expanded="true"/);
+  assert.match(html, /aria-level="3"[^>]*data-path="b\/icons\/x.ui"/);
 });

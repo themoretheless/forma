@@ -35,13 +35,40 @@ export function groupTreePaths(paths) {
   return { folders: [...folders], rootFiles };
 }
 
-function fileRow(path, selected, root) {
-  const rust = path.endsWith('.rs'),
-    config = path.endsWith('.toml');
-  return `<button class="file ${root ? 'root-file ' : ''}${path === selected ? 'active' : ''}" draggable="true" data-path="${escapeHtml(path)}"><span class="${rust || config ? 'rust' : 'ui'}">${rust ? 'R' : config ? '⚙' : '◇'}</span>${escapeHtml(path.split('/').at(-1))}</button>`;
+function rowAttributes(level) {
+  const indent = (level - 1) * 16;
+  return `role="treeitem" aria-level="${level}" style="--indent:${indent}px;padding-left:${22 + indent}px!important"`;
 }
 
-/** The markup of the tree rows for `paths`, with `selected` marked active. */
-export function fileTreeHtml(paths, selected) {
-  return paths.map(path => fileRow(path, selected, true)).join('');
+function fileRow(path, selected, level) {
+  const rust = path.endsWith('.rs'),
+    config = path.endsWith('.toml');
+  return `<button class="file ${level === 1 ? 'root-file ' : ''}${path === selected ? 'active' : ''}" ${rowAttributes(level)} draggable="true" data-path="${escapeHtml(path)}"><span class="${rust || config ? 'rust' : 'ui'}">${rust ? 'R' : config ? '⚙' : '◇'}</span>${escapeHtml(path.split('/').at(-1))}</button>`;
+}
+
+/** Render one branch per path prefix, keeping full paths for file operations. */
+export function fileTreeHtml(paths, selected, collapsed = new Set()) {
+  const branch = () => ({ folders: new Map(), files: [] });
+  const root = branch();
+  for (const path of paths) {
+    let node = root;
+    for (const part of path.split('/').slice(0, -1)) {
+      if (!node.folders.has(part)) node.folders.set(part, branch());
+      node = node.folders.get(part);
+    }
+    node.files.push(path);
+  }
+  function render(node, prefix, level) {
+    let html = '';
+    for (const [name, child] of node.folders) {
+      const path = prefix + name;
+      const expanded = !collapsed.has(path);
+      html += `<button type="button" class="file folder-item" ${rowAttributes(level)} data-folder="${escapeHtml(path)}" aria-expanded="${expanded}">
+        <svg aria-hidden="true" class="tree-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="M4 2l4 4-4 4"/></svg>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1 3h5l2 2h7v9H1zM1 7h14"/></svg>${escapeHtml(name)}</button>
+        <div role="group" class="folder-children ${expanded ? 'expanded' : ''}" style="--guide-indent:${(level - 1) * 16}px" ${expanded ? '' : 'hidden'}><div class="folder-children-inner">${render(child, path + '/', level + 1)}</div></div>`;
+    }
+    return html + node.files.map(path => fileRow(path, selected, level)).join('');
+  }
+  return render(root, '', 1);
 }

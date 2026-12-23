@@ -15,6 +15,7 @@ import { stateCreateEdit, stateDeleteEdit, stateRenameEdit } from '../compiler/d
 import { extractElement, moveAmongSiblings, moveIntoContainer } from '../compiler/element-edit.js';
 import { parse } from '../compiler/language.js';
 import { createOperationHistory } from '../shared/operation-history.js';
+import { readStorage, writeStorage } from '../workspace/browser-storage.js';
 import { parentDirOf } from '../shared/text.js';
 
 /**
@@ -49,15 +50,45 @@ export function createTreeService({
     return result.ok;
   }
 
+  let folderKey, lastActive;
+  let collapsed = new Set();
+  const rowPath = row => row.dataset.folder ?? row.dataset.path;
+  function setExpanded(row, expanded) {
+    row.setAttribute('aria-expanded', String(expanded));
+    const group = row.nextElementSibling;
+    group.hidden = !expanded;
+    group.classList.toggle('expanded', expanded);
+    if (!appState.treeFilter) {
+      if (expanded) collapsed.delete(row.dataset.folder);
+      else collapsed.add(row.dataset.folder);
+    }
+  }
+  function saveFolders() {
+    if (!appState.treeFilter)
+      writeStorage('localStorage', folderKey, JSON.stringify([...collapsed]));
+  }
+  function collapseAll() {
+    for (const row of $('tree').querySelectorAll('[data-folder]')) setExpanded(row, false);
+    saveFolders();
+  }
+  function reveal(path) {
+    for (const row of $('tree').querySelectorAll('[data-folder][aria-expanded=false]')) {
+      if (path?.startsWith(row.dataset.folder + '/')) setExpanded(row, true);
+    }
+    saveFolders();
+  }
+
   function selectTreeRow(targetPath) {
     appState.selectedTreeItem = targetPath;
-    documentObj.body.classList.toggle('is-ui-file', !!targetPath?.endsWith('.ui'));
+    documentObj.body.classList.toggle('is-ui-file', !!appState.active?.endsWith('.ui'));
     for (const b of $('tree').querySelectorAll('.file')) {
-      b.classList.toggle('active', b.dataset.path === appState.selectedTreeItem);
+      b.classList.toggle('active', rowPath(b) === appState.selectedTreeItem);
     }
   }
 
   function selectedTargetDir() {
+    if (appState.selectedTreeItem && !Object.hasOwn(appState.files, appState.selectedTreeItem))
+      return appState.selectedTreeItem;
     return appState.selectedTreeItem ? parentDirOf(appState.selectedTreeItem) : '';
   }
 
@@ -105,6 +136,13 @@ export function createTreeService({
   }
 
   function bindTreeEvents(scope = $('tree')) {
+    scope.querySelectorAll('[data-folder]').forEach(row => {
+      row.onclick = () => {
+        selectTreeRow(row.dataset.folder);
+        setExpanded(row, row.getAttribute('aria-expanded') !== 'true');
+        saveFolders();
+      };
+    });
     scope.querySelectorAll('[data-path]').forEach(b => {
       b.onclick = () => activateTreeFile(b.dataset.path);
     });
@@ -126,7 +164,7 @@ export function createTreeService({
       };
       b.ondragover = e => {
         if (!appState.draggedTreePath) return;
-        const targetFolder = parentDirOf(b.dataset.path);
+        const targetFolder = b.dataset.folder ?? parentDirOf(b.dataset.path);
         if (
           targetFolder === appState.draggedTreePath ||
           targetFolder.startsWith(`${appState.draggedTreePath}/`)
@@ -139,13 +177,13 @@ export function createTreeService({
         $('tree')
           .querySelectorAll('.drop-target')
           .forEach(el => el.classList.remove('drop-target'));
-        $('tree').classList.add('drop-root');
+        b.classList.add('drop-target');
       };
       b.ondrop = async e => {
         e.preventDefault();
         e.stopPropagation();
         const from = appState.draggedTreePath || e.dataTransfer.getData('text/plain');
-        const targetFolder = parentDirOf(b.dataset.path);
+        const targetFolder = b.dataset.folder ?? parentDirOf(b.dataset.path);
         $('tree').classList.remove('drop-root');
         $('tree')
           .querySelectorAll('.drop-target')
@@ -156,15 +194,32 @@ export function createTreeService({
   }
 
   function tree(force = false) {
-    const paths = visibleTreePaths(appState.files, appState.treeFilter);
-    const buttons = [...$('tree').querySelectorAll('[data-path]')];
-    const existing = new Set(buttons.map(b => b.dataset.path));
-    if (!force && buttons.length === paths.length && paths.every(path => existing.has(path))) {
-      selectTreeRow(appState.selectedTreeItem);
-      return;
+    const key = 'forma-tree-collapsed:' + appState.projectId;
+    if (key !== folderKey) {
+      folderKey = key;
+      lastActive = appState.active;
+      collapsed = new Set();
+      try {
+        const stored = JSON.parse(readStorage('localStorage', key) || '[]');
+        if (Array.isArray(stored)) collapsed = new Set(stored);
+      } catch {}
+      force = true;
     }
-    $('tree').innerHTML = fileTreeHtml(paths, appState.selectedTreeItem);
-    bindTreeEvents();
+    const paths = visibleTreePaths(appState.files, appState.treeFilter);
+    const existing = new Set(
+      [...$('tree').querySelectorAll('[data-path]')].map(b => b.dataset.path),
+    );
+    if (force || existing.size !== paths.length || paths.some(path => !existing.has(path))) {
+      $('tree').innerHTML = fileTreeHtml(
+        paths,
+        appState.selectedTreeItem,
+        appState.treeFilter ? new Set() : collapsed,
+      );
+      bindTreeEvents();
+    }
+    if (lastActive !== appState.active) reveal(appState.active);
+    lastActive = appState.active;
+    selectTreeRow(appState.selectedTreeItem);
   }
 
   function closeTreeContextMenu() {
@@ -276,6 +331,8 @@ export function createTreeService({
 
   function locateActiveInTree() {
     if (!appState.active) return;
+    if (appState.treeFilter) toggleTreeSearch(false);
+    reveal(appState.active);
     selectTreeRow(appState.active);
     const btn = $('tree').querySelector(`.file[data-path="${CSS.escape(appState.active)}"]`);
     btn?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -520,7 +577,7 @@ export function createTreeService({
     $('new').onclick = () => createInTree('file');
     if ($('new-folder')) $('new-folder').onclick = () => createInTree('folder');
     if ($('tree-locate')) $('tree-locate').onclick = () => locateActiveInTree();
-    if ($('tree-collapse-all')) $('tree-collapse-all').onclick = () => tree(true);
+    if ($('tree-collapse-all')) $('tree-collapse-all').onclick = collapseAll;
     if (treeSearchToggle) treeSearchToggle.onclick = () => toggleTreeSearch();
     if (treeSearchInput) {
       treeSearchInput.oninput = () => {
@@ -565,8 +622,8 @@ export function createTreeService({
       e.preventDefault();
       const btn = e.target.closest('.file');
       const itemPath = btn ? btn.dataset.path : null;
-      if (itemPath) selectTreeRow(itemPath);
-      const targetDir = itemPath ? parentDirOf(itemPath) : '';
+      if (btn) selectTreeRow(rowPath(btn));
+      const targetDir = btn?.dataset.folder ?? (itemPath ? parentDirOf(itemPath) : '');
       if (!treeContextMenu) {
         treeContextMenu = documentObj.createElement('div');
         treeContextMenu.className = 'tree-context-menu';
@@ -605,7 +662,7 @@ export function createTreeService({
               setStatus(`Скопировано: ${itemPath}`);
             } catch {}
           } else if (cmd === 'collapse-all') {
-            tree(true);
+            collapseAll();
           } else if (cmd === 'delete' && itemPath) await deleteTreeItem(itemPath);
         };
       });
@@ -616,23 +673,33 @@ export function createTreeService({
         b => !b.hidden && b.offsetParent !== null,
       );
       if (!visibleRows.length) return;
-      const idx = visibleRows.findIndex(b => b.dataset.path === appState.selectedTreeItem);
+      const idx = visibleRows.findIndex(b => rowPath(b) === appState.selectedTreeItem);
       const curBtn = idx >= 0 ? visibleRows[idx] : visibleRows[0];
-      const curPath = curBtn ? curBtn.dataset.path : null;
+      const curPath = curBtn.dataset.path;
+      function focusRow(row) {
+        if (!row) return;
+        selectTreeRow(rowPath(row));
+        row.focus();
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         const next = visibleRows[Math.min(visibleRows.length - 1, idx + 1)] ?? visibleRows[0];
-        selectTreeRow(next.dataset.path);
-        next.scrollIntoView({ block: 'nearest' });
+        focusRow(next);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         const prev = visibleRows[Math.max(0, idx - 1)] ?? visibleRows[0];
-        selectTreeRow(prev.dataset.path);
-        prev.scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'ArrowLeft' && curPath) {
+        focusRow(prev);
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        const parent = parentDirOf(curPath);
-        if (parent) selectTreeRow(parent);
+        if (curBtn.getAttribute('aria-expanded') === 'true') curBtn.click();
+        else focusRow(curBtn.closest('[role=group]')?.previousElementSibling);
+      } else if (e.key === 'ArrowRight' && curBtn.dataset.folder) {
+        e.preventDefault();
+        if (curBtn.getAttribute('aria-expanded') === 'false') curBtn.click();
+        else focusRow(curBtn.nextElementSibling.querySelector('.file'));
+      } else if (e.key === 'Enter' && curBtn.dataset.folder) {
+        e.preventDefault();
+        curBtn.click();
       } else if (e.key === 'Enter' && curBtn?.dataset.path) {
         e.preventDefault();
         await activateTreeFile(curBtn.dataset.path);

@@ -192,3 +192,42 @@ body.minimal.forma-layers .control-tree-panel>:not(.forma-layers){display:none!i
 .preview-drop-overlay[data-zone=bottom]{inset:50% 8px 8px 8px}
 .preview-drop-overlay[hidden]{display:none!important}
 @media (prefers-reduced-motion: reduce){.preview-group-secondary,.preview-tab,.preview-tab-close,.preview-split-dir,.preview-split-dir svg,.preview-drop-overlay{animation:none!important;transition:none!important}}
+#tree .folder-children[hidden]{display:none!important}
+
+/* The divider takes an equal slice from both panes. */
+body.minimal .editor-preview > .code-pane {
+  flex: 0 0 calc(var(--code-share, 50%) - 5px);
+  resize: none;
+  min-width: 0;
+  min-height: 0;
+  border-right: none;
+}
+.code-preview-divider {
+  display: none;
+  flex: 0 0 10px;
+  position: relative;
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: linear-gradient(90deg, transparent 43%, var(--m-border, #544e46) 43% 57%, transparent 57%);
+}
+body.minimal.show-code .code-preview-divider {display: grid; place-items: center}
+.code-preview-divider::after {
+  content: '';
+  width: 4px;
+  height: 44px;
+  border-radius: 4px;
+  background: var(--m-muted, #b8aa8f);
+}
+.code-preview-divider:is(:hover,:focus-visible,.dragging) {background: #f2853a30}
+.code-preview-divider:is(:hover,:focus-visible,.dragging)::after {background: var(--m-accent, #f2853a)}
+.code-preview-divider.dragging ~ .preview-pane iframe {pointer-events: none}
+@media(max-width:750px) {
+  .code-preview-divider {
+    cursor: row-resize;
+    background: linear-gradient(transparent 43%, var(--m-border, #544e46) 43% 57%, transparent 57%);
+  }
+  .code-preview-divider::after {width: 44px; height: 4px}
+  body.minimal .editor-preview > .preview-pane {min-height: 0}
+}

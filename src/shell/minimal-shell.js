@@ -1,5 +1,6 @@
 // @ts-check
 import './minimal-shell.css';
+import { readStorage, writeStorage } from '../workspace/browser-storage.js';
 import { createEventScope } from '../shared/event-scope.js';
 import { controlLabel } from './control-label.js';
 import { studioEventTypes } from '../shared/studio-events.js';
@@ -300,6 +301,70 @@ export function mountMinimalShell(
   attachResizer($('.explorer'), 'explorer-resizer', '--explorer-width', 'x', 1, 160, 640, 260);
   attachResizer($('.bottom'), 'bottom-resizer', '--bottom-height', 'y', -1, 100, 520, 210);
   attachResizer($('.inspector'), 'inspector-resizer', '--inspector-width', 'x', -1, 200, 560, 262);
+  const panes = $('.editor-preview');
+  const codePane = $('.code-pane');
+  if (panes && codePane) {
+    const divider = document.createElement('div');
+    divider.className = 'code-preview-divider';
+    divider.tabIndex = 0;
+    divider.setAttribute('role', 'separator');
+    divider.setAttribute('aria-label', 'Размер редактора кода и предпросмотра');
+    divider.setAttribute('aria-valuemin', '15');
+    divider.setAttribute('aria-valuemax', '85');
+    divider.title = 'Потяните для изменения размера · Двойной щелчок — поровну';
+    codePane.after(divider);
+    resizers.push(divider);
+    const stacked = matchMedia('(max-width: 750px)');
+    const storageKey = () => 'forma-code-share-' + (stacked.matches ? 'vertical' : 'horizontal');
+    let share = 50;
+    function setShare(percent) {
+      share = Math.min(85, Math.max(15, Math.round(percent * 10) / 10));
+      panes.style.setProperty('--code-share', share + '%');
+      divider.setAttribute('aria-valuenow', String(share));
+      divider.setAttribute('aria-valuetext', share + '% под код');
+    }
+    function restoreShare() {
+      divider.setAttribute('aria-orientation', stacked.matches ? 'horizontal' : 'vertical');
+      const saved = Number(readStorage('localStorage', storageKey()));
+      setShare(saved >= 15 && saved <= 85 ? saved : 50);
+    }
+    const saveShare = () => writeStorage('localStorage', storageKey(), String(share));
+    restoreShare();
+    listen(stacked, 'change', restoreShare);
+    listen(divider, 'pointerdown', e => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      e.preventDefault();
+      divider.focus({ preventScroll: true });
+      divider.setPointerCapture(e.pointerId);
+      divider.classList.add('dragging');
+    });
+    listen(divider, 'pointermove', e => {
+      if (!divider.hasPointerCapture(e.pointerId)) return;
+      const box = panes.getBoundingClientRect();
+      const position = stacked.matches ? e.clientY - box.top : e.clientX - box.left;
+      const size = stacked.matches ? box.height : box.width;
+      if (size) setShare((100 * position) / size);
+    });
+    listen(divider, 'lostpointercapture', () => {
+      divider.classList.remove('dragging');
+      saveShare();
+    });
+    listen(divider, 'dblclick', () => {
+      setShare(50);
+      saveShare();
+    });
+    listen(divider, 'keydown', e => {
+      const [less, more] = stacked.matches ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+      if (![less, more, 'Home', 'End', 'Enter'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Home') setShare(15);
+      else if (e.key === 'End') setShare(85);
+      else if (e.key === 'Enter') setShare(50);
+      else setShare(share + (e.key === less ? -1 : 1) * (e.shiftKey ? 10 : 2));
+      saveShare();
+    });
+  }
   const zoomTargets = {
     out: '[data-zoom="out"]',
     reset: '[data-zoom="reset"]',
